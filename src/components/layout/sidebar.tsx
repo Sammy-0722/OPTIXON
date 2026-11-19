@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { usePathname } from "next/navigation";
 import logo from "../../logo.jpeg";
-import blogo from "../../2b-logo.avif";
+import logob from "../../2b-logo.png";
 
 const navigation = [
   {
@@ -99,14 +99,14 @@ export default function Sidebar() {
         </nav>
 
       <div className="shrink-0 border-t border-slate-800 p-4">
-  <div className="flex items-center gap-3">
-    
-    <img
-      src={blogo.src}
-      alt="Optixon logo"
-      className="h-12 w-auto max-w-full shrink-0 object-contain"
-    />
-  </div>
+  
+</div>
+<div className="shrink-0 border-t border-slate-800 p-4">
+  <img
+    src={logob.src}
+    alt="2B Innovations logo"
+    className="mx-auto h-[60px] w-auto max-w-full object-contain"
+  />
 </div>
       </aside>
     </>

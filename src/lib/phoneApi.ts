@@ -6,12 +6,24 @@ export type PhoneBox = {
   width: number;
   height: number;
   confidence: number;
+  status?: "NotInHand" | "InHand" | "InUse";
+  personIndex?: number | null;
 };
 
 export type PhoneImageResponse = {
   message: string;
   totalPhones: number;
+  phonesInHand?: number;
   detections: PhoneBox[];
+  imageBase64: string;
+};
+
+export type PhoneVideoSnapshot = {
+  fileName?: string;
+  url?: string;
+  timestamp: number;
+  confidence: number;
+  phoneCount: number;
   imageBase64: string;
 };
 
@@ -19,17 +31,30 @@ export type PhoneVideoResponse = {
   message: string;
   framesAnalysed: number;
   framesWithPhone: number;
+  framesWithPhoneInHand?: number;
   phoneSeconds: number;
+  phoneInHandSeconds?: number;
   maxPhonesInFrame: number;
   firstSeen: number | null;
   lastSeen: number | null;
   frames: VideoFrame[];
-  snapshot: {
-    timestamp: number;
-    confidence: number;
-    phoneCount: number;
-    imageBase64: string;
-  } | null;
+  snapshot: PhoneVideoSnapshot | null;
+};
+
+export interface PhoneSnapshot {
+  fileName: string;
+  url: string;
+  capturedAt: string;
+  phoneCount: number;
+  imageBase64: string;
+}
+
+export type PhoneStreamResponse = {
+  totalPhones: number;
+  phonesInHand: number;
+  detections: PhoneBox[];
+  snapshot?: PhoneSnapshot | null;
+  frameBase64?: string | null;
 };
 
 async function readError(response: Response): Promise<string> {
@@ -64,3 +89,34 @@ export const detectPhonesInImage = (file: File) =>
 
 export const detectPhonesInVideo = (file: File) =>
   postFile<PhoneVideoResponse>("detect-video", "video", file);
+
+// ---- Live stream ----
+
+type SnapshotListener = (snapshot: PhoneSnapshot) => void;
+const snapshotListeners = new Set<SnapshotListener>();
+
+// Called by the UI to receive every new phone snapshot. Returns an unsubscribe function.
+export function onPhoneSnapshot(listener: SnapshotListener): () => void {
+  snapshotListeners.add(listener);
+  return () => snapshotListeners.delete(listener);
+}
+
+export async function detectPhonesInStream(
+  url: string,
+  includeFrame = true
+): Promise<PhoneStreamResponse> {
+  const response = await fetch(
+    `${process.env.NEXT_PUBLIC_API_URL}/api/PhoneDetection/detect-stream`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url, includeFrame }),
+    }
+  );
+
+  if (!response.ok) throw new Error(await readError(response));
+  return response.json();
+}
+
+// Old name, kept so any existing import keeps working
+export const detectPhoneStream = detectPhonesInStream;
