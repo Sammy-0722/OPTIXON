@@ -44,8 +44,18 @@ const padBottom = d.height * 0.5;
   });
 }
 
-export default function LiveStream() {
-  const [url, setUrl] = useState("");
+export default function LiveStream({
+  url: urlProp,
+  onUrlChange,
+  cameraName,
+}: {
+  url?: string;
+  onUrlChange?: (value: string) => void;
+  cameraName?: string;
+}) {
+  const [ownUrl, setOwnUrl] = useState("");
+const url = urlProp ?? ownUrl;
+const setUrl = onUrlChange ?? setOwnUrl;
   const [streamSrc, setStreamSrc] = useState("");
   const [detections, setDetections] = useState<Detection[]>([]);
   const [snapshots, setSnapshots] = useState<Record<string, Snapshot>>({});
@@ -165,9 +175,9 @@ if (previousBest >= TARGET_CONFIDENCE || d.detectionConfidence <= previousBest +
     <div className="rounded-lg border border-slate-800 bg-[#172338] p-4">
       <div className="flex flex-col gap-3 sm:flex-row">
         <input
-          value={url}
+          value={cameraName ?? url}
           onChange={(e) => setUrl(e.target.value)}
-          disabled={running}
+          disabled={running || !!cameraName}
           placeholder="http://192.168.1.15:8080/video  or  rtsp://user:pass@ip:554/stream"
           className="flex-1 rounded-md border border-slate-700 bg-[#18253a] px-4 py-3 text-sm text-white outline-none focus:border-blue-500 disabled:opacity-60"
         />

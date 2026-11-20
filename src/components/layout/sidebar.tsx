@@ -2,8 +2,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import { usePathname } from "next/navigation";
-import logo from "../../logo.jpeg";
+import logo from "../../2bLogo.png";
 import logob from "../../2b-logo.png";
+import Image from "next/image";
 
 const navigation = [
   {
@@ -49,10 +50,12 @@ export default function Sidebar() {
         }`}
       >
         <div className="flex h-20 items-center gap-4 border-b border-slate-800 px-6">
-          <img
+          <Image
             src={logo.src}
             alt="Optixon logo"
-            className="h-12 w-12 shrink-0 rounded-xl object-cover"
+            width={48}
+  height={56}
+           className="h-14 w-12 shrink-0 rounded-lg  p-1 object-contain"
           />
 
           <div>

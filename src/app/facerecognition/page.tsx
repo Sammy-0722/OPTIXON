@@ -3,9 +3,16 @@
 import Link from "next/link";
 import { useState } from "react";
 import LiveStream from "../../components/LiveStream";
-import { recognizeImage, recognizeUrl, recognizeVideo, RecognizeResponse,  VideoResponse,} from "../../lib/faceApi";
+import {
+  recognizeImage,
+  recognizeUrl,
+  recognizeVideo,
+  RecognizeResponse,
+  VideoResponse,
+} from "../../lib/faceApi";
 import OverlayPlayer from "../../components/OverlayPlayer";
-
+import CameraPicker from "../../components/CameraPicker";
+import { useCameras, withLogin } from "../../lib/cameras";
 
 const BASE_PATH = "/facerecognition";
 
@@ -21,6 +28,7 @@ const modes: { id: InputMode; label: string; icon: string }[] = [
 function useSlot<T>() {
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState("");
+
   const [result, setResult] = useState<T | null>(null);
   const [ms, setMs] = useState<number | null>(null);
   const [at, setAt] = useState("");
@@ -88,6 +96,12 @@ export default function FaceRecognitionPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [sourceUrl, setSourceUrl] = useState("");
   const [urlPreview, setUrlPreview] = useState("");
+  const [cameraId, setCameraId] = useState("");
+  const [liveUrl, setLiveUrl] = useState("");
+  const allCameras = useCameras();
+  const camera =
+    allCameras.find((c) => c.id === cameraId && c.modules.includes("face")) ??
+    null;
 
   const image = useSlot<RecognizeResponse>();
   const video = useSlot<VideoResponse>();
@@ -165,33 +179,33 @@ export default function FaceRecognitionPage() {
     }
   };
   const handleAnalyzeUrl = async () => {
-  try {
-    const parsed = new URL(sourceUrl);
-    if (!["http:", "https:"].includes(parsed.protocol)) {
-      setMessage("Please enter a valid HTTP or HTTPS URL.");
+    try {
+      const parsed = new URL(sourceUrl);
+      if (!["http:", "https:"].includes(parsed.protocol)) {
+        setMessage("Please enter a valid HTTP or HTTPS URL.");
+        return;
+      }
+    } catch {
+      setMessage("Please enter a valid URL.");
       return;
     }
-  } catch {
-    setMessage("Please enter a valid URL.");
-    return;
-  }
 
-  setUrlPreview(sourceUrl); 
-  image.clearResult();
-  setIsLoading(true);
-  setMessage("");
+    setUrlPreview(sourceUrl);
+    image.clearResult();
+    setIsLoading(true);
+    setMessage("");
 
-  try {
-    const start = performance.now();
-    const data = await recognizeUrl(sourceUrl);
-    image.finish(data, Math.round(performance.now() - start));
-  } catch (e) {
-    setMessage(e instanceof Error ? e.message : "Something went wrong.");
-  } finally {
-    setIsLoading(false);
-  }
-};
-  
+    try {
+      const start = performance.now();
+      const data = await recognizeUrl(sourceUrl);
+      image.finish(data, Math.round(performance.now() - start));
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Something went wrong.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const detections = image.result?.detections ?? [];
   const total = detections.length;
   const matched = detections.filter((d) => d.recognized).length;
@@ -236,7 +250,6 @@ export default function FaceRecognitionPage() {
 
   return (
     <div className="min-h-screen bg-[#0b1425] p-4 text-white sm:p-6 lg:p-8">
-      
       <div className="mb-6 flex flex-col justify-between gap-4 border-b border-slate-800 pb-5 lg:flex-row lg:items-center">
         <div className="flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-cyan-500/10 text-2xl text-cyan-400">
@@ -244,7 +257,10 @@ export default function FaceRecognitionPage() {
           </div>
           <div>
             <div className="flex items-center gap-3">
-              <h1 style={{ fontSize: "37px" }} className=" font-bold leading-tight text-white  ">
+              <h1
+                style={{ fontSize: "37px" }}
+                className=" font-bold leading-tight text-white  "
+              >
                 Face Recognition
               </h1>
               <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs text-emerald-400">
@@ -271,7 +287,7 @@ export default function FaceRecognitionPage() {
           >
             People Roster
           </Link>
-        
+
           <Link
             href={`${BASE_PATH}/history`}
             className="rounded-md px-3 py-2 text-xs text-slate-400 hover:bg-[#30425e] hover:text-white"
@@ -327,18 +343,14 @@ export default function FaceRecognitionPage() {
           {inputMode === "camera" && (
             <div className="rounded-lg border border-slate-800 bg-[#101b2e] p-4">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <label className="text-[16px] font-medium text-slate-300">
-                  Select Camera Stream:
-                  <select
-                    className="ml-2 rounded-md border border-slate-700 bg-[#1c2a40] px-3 py-2 text-xs text-white outline-none"
-                    defaultValue="camera1"
-                  >
-                    <option value="camera1">Camera 01 - Default Camera</option>
-                    <option value="camera2">
-                      Camera 02 - Secondary Camera
-                    </option>
-                  </select>
-                </label>
+                <CameraPicker
+                  model="face"
+                  selectedId={camera?.id ?? ""}
+                  onSelect={(c) => {
+                    setCameraId(c?.id ?? "");
+                    setLiveUrl(c ? withLogin(c) : "");
+                  }}
+                />
                 <button
                   onClick={() => setFrozen(!frozen)}
                   className="rounded-md border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800"
@@ -347,7 +359,12 @@ export default function FaceRecognitionPage() {
                 </button>
               </div>
 
-              <LiveStream />
+              <LiveStream
+                key={camera?.id ?? "custom"}
+                url={camera ? withLogin(camera) : liveUrl}
+                cameraName={camera?.name}
+                onUrlChange={setLiveUrl}
+              />
             </div>
           )}
 
@@ -396,7 +413,7 @@ export default function FaceRecognitionPage() {
                         <video
                           src={slot.previewUrl}
                           controls
-                         className="block h-[480px] w-auto max-w-full rounded-lg bg-black"
+                          className="block h-[480px] w-auto max-w-full rounded-lg bg-black"
                         />
                       )}
                     </PreviewBox>
@@ -452,18 +469,18 @@ export default function FaceRecognitionPage() {
                   className="flex-1 rounded-md border border-slate-700 bg-[#18253a] px-4 py-3 text-sm text-white outline-none focus:border-blue-500"
                 />
                 <button
-  onClick={handleUrlPreview}
-  className="rounded-md border border-slate-700 px-5 py-3 text-xs font-semibold text-slate-300 hover:bg-slate-800"
->
-  Preview URL
-</button>
-<button
-  onClick={handleAnalyzeUrl}
-  disabled={isLoading || !sourceUrl.trim()}
-  className="rounded-md bg-blue-600 px-5 py-3 text-xs font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
->
-  {isLoading ? "Analyzing..." : "Analyze URL"}
-</button>
+                  onClick={handleUrlPreview}
+                  className="rounded-md border border-slate-700 px-5 py-3 text-xs font-semibold text-slate-300 hover:bg-slate-800"
+                >
+                  Preview URL
+                </button>
+                <button
+                  onClick={handleAnalyzeUrl}
+                  disabled={isLoading || !sourceUrl.trim()}
+                  className="rounded-md bg-blue-600 px-5 py-3 text-xs font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isLoading ? "Analyzing..." : "Analyze URL"}
+                </button>
               </div>
               {urlPreview && (
                 <div className="mt-5">
@@ -509,10 +526,9 @@ export default function FaceRecognitionPage() {
           )}
 
           {/* Analyze button (URL, not connected yet) */}
-        
 
           {/* Image results */}
-        {(inputMode === "image" || inputMode === "url") && (
+          {(inputMode === "image" || inputMode === "url") && (
             <div className="mt-8">
               <div className="mb-4 flex items-center justify-between">
                 <div>
@@ -630,7 +646,7 @@ export default function FaceRecognitionPage() {
 
               {video.result && !video.result.frames && (
                 <p className="mb-4 rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-400">
-                  The API response has no "frames" field. The running API is an
+                  The API response has no frames field. The running API is an
                   old build. Stop it completely, rebuild, and start it again.
                 </p>
               )}
@@ -660,13 +676,13 @@ export default function FaceRecognitionPage() {
                             className="h-full w-full object-contain"
                           />
                         </PreviewBox>
-                      <p className="mt-2 text-xs text-slate-400">
-  {snapshot.faceCount
-    ? `${snapshot.faceCount} people in frame (${snapshot.recognizedCount} recognized) at `
-    : "Best frame at "}
-  {snapshot.timestamp.toFixed(1)} s · detection confidence{" "}
-  {(snapshot.confidence * 100).toFixed(0)}%
-</p>
+                        <p className="mt-2 text-xs text-slate-400">
+                          {snapshot.faceCount
+                            ? `${snapshot.faceCount} people in frame (${snapshot.recognizedCount} recognized) at `
+                            : "Best frame at "}
+                          {snapshot.timestamp.toFixed(1)} s · detection
+                          confidence {(snapshot.confidence * 100).toFixed(0)}%
+                        </p>
                       </>
                     ) : (
                       <p className="text-xs text-slate-500">

@@ -13,6 +13,8 @@ import {
   PhoneImageResponse,
   PhoneVideoResponse,
 } from "../lib/phoneApi";
+import CameraPicker from "./CameraPicker";
+import { useCameras, withLogin } from "../lib/cameras";
 import {
   COLORS,
   MODELS,
@@ -37,7 +39,7 @@ const SOURCES: { id: Source; label: string }[] = [
 function Stat({ title, value }: { title: string; value: string }) {
   return (
     <div className="rounded-lg border border-slate-800 bg-[#101b2e] p-4">
-      <p className="text-[10px] uppercase text-slate-400">{title}</p>
+      <p className="text-[15px] uppercase text-slate-400">{title}</p>
       <h3 className="mt-2 text-xl font-bold text-white">{value}</h3>
     </div>
   );
@@ -70,6 +72,9 @@ export default function ModelWorkspace({
   const [phoneImage, setPhoneImage] = useState<PhoneImageResponse | null>(null);
   const [faceVideo, setFaceVideo] = useState<VideoResponse | null>(null);
   const [phoneVideo, setPhoneVideo] = useState<PhoneVideoResponse | null>(null);
+  const [cameraId, setCameraId] = useState("");
+const allCameras = useCameras();
+const camera = allCameras.find((c) => c.id === cameraId && c.modules.includes(primary)) ?? null;
 
   const others = MODELS.filter((m) => m.id !== primary && enabled.includes(m.id));
   const active: ModelId[] = [
@@ -190,7 +195,7 @@ const videoLayers = [
 ];
 
   const tabClass = (active: boolean) =>
-    `rounded-md px-3 py-2 text-xs font-medium transition ${
+    `rounded-md px-3 py-2 text-xl font-medium transition ${
       active
         ? "bg-[#253b5b] text-blue-400"
         : "text-slate-400 hover:bg-[#1b2940] hover:text-white"
@@ -201,19 +206,20 @@ const videoLayers = [
   return (
     <div className="min-h-screen bg-[#0b1425] p-4 text-white sm:p-6 lg:p-8">
       <div className="mb-6 border-b border-slate-800 pb-5">
-        <h1 className="text-xl font-bold sm:text-2xl">{title}</h1>
-        <p className="mt-1 text-xs text-slate-400">{subtitle}</p>
+        <h1 className="text-xl font-bold sm:text-4xl">{title}</h1>
+        <p className="mt-1 text-x text-slate-400">{subtitle}</p>
       </div>
 
       <div className="rounded-xl border border-slate-800 bg-[#111c30] p-4 sm:p-5">
         {/* Source tabs */}
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex gap-2">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex gap-2 text-x">
             {SOURCES.map((s) => (
               <button
                 key={s.id}
                 onClick={() => switchSource(s.id)}
                 className={tabClass(source === s.id)}
+                suppressHydrationWarning
               >
                 {s.label}
               </button>
@@ -222,7 +228,7 @@ const videoLayers = [
 
           {/* Models running on this source */}
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-slate-500">Models:</span>
+            <span className="text-xl text-slate-500">Models:</span>
             {MODELS.filter((m) => m.id === primary || others.some((o) => o.id === m.id)).map(
               (m) => {
                 const locked = m.id === primary;
@@ -233,7 +239,7 @@ const videoLayers = [
                     disabled={locked}
                     onClick={() => toggleExtra(m.id)}
                     title={locked ? "This is the page's own model" : m.description}
-                    className={`rounded-full border px-3 py-1.5 text-xs transition ${
+                    className={`rounded-full border px-3 py-1.5 text-x transition ${
                       on
                         ? "border-blue-500/60 bg-blue-500/10 text-blue-300"
                         : "border-slate-700 text-slate-400 hover:text-white"
@@ -248,15 +254,26 @@ const videoLayers = [
           </div>
         </div>
 
-        {/* Live camera */}
-        {source === "live" && (
-          <MultiLiveStream
-            key={active.join(",")} // changing the selection restarts the stream
-            modelIds={active}
-            url={liveUrl}
-            onUrlChange={setLiveUrl}
-          />
-        )}
+       {source === "live" && (
+  <>
+    <CameraPicker
+      model={primary}
+      selectedId={camera?.id ?? ""}
+      onSelect={(c) => {
+        setCameraId(c?.id ?? "");
+        // run every module that this camera has switched on
+        setExtras(c ? c.modules.filter((m) => m !== primary) : []);
+      }}
+    />
+    <MultiLiveStream
+      key={`${active.join(",")}-${camera?.id ?? "custom"}`}
+      modelIds={active}
+      url={camera ? withLogin(camera) : liveUrl}
+      cameraName={camera?.name}
+      onUrlChange={setLiveUrl}
+    />
+  </>
+)}
 
         {/* Image / video upload */}
         {source !== "live" && (
@@ -264,10 +281,10 @@ const videoLayers = [
             <div className="rounded-lg border border-dashed border-cyan-500/50 bg-[#101b2e] p-5 sm:p-8">
               {!previewUrl ? (
                 <label className="flex min-h-[220px] cursor-pointer flex-col items-center justify-center text-center">
-                  <h3 className="font-semibold">
+                  <h3 className="text-2xl font-semibold">
                     {source === "image" ? "Upload an image" : "Upload a video"}
                   </h3>
-                  <p className="mt-2 text-xs text-slate-500">
+                  <p className="mt-2 text-x text-slate-500">
                     {source === "image" ? "Maximum size: 10 MB" : "Maximum size: 100 MB"}
                   </p>
                   <input
@@ -276,7 +293,7 @@ const videoLayers = [
                     onChange={handleFile}
                     className="hidden"
                   />
-                  <span className="mt-5 rounded-md bg-blue-600 px-5 py-2.5 text-xs font-semibold">
+                  <span className="mt-5 rounded-md bg-blue-600 px-5 py-2.5 text-x font-semibold">
                     Browse Files
                   </span>
                 </label>
@@ -299,8 +316,9 @@ const videoLayers = [
                     </div>
                     <button
                       onClick={reset}
-                      className="ml-3 text-slate-400 hover:text-red-400"
+                      className="ml-3 text-slate-400 hover:text-red-400 font-[20px]"
                       title="Remove file"
+                      
                     >
                       ✕
                     </button>
@@ -320,7 +338,7 @@ const videoLayers = [
                 <button
                   onClick={analyze}
                   disabled={loading}
-                  className="rounded-md bg-blue-600 px-5 py-3 text-xs font-semibold hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="rounded-md bg-blue-600 px-5 py-3 text-x font-semibold hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {loading ? "Analyzing (this can take a while)..." : "Analyze"}
                 </button>
@@ -330,7 +348,7 @@ const videoLayers = [
         )}
 
         {/* Legend */}
-        <div className="mt-5 flex flex-wrap gap-4 text-xs text-slate-400">
+        <div className="mt-5 flex flex-wrap gap-4 text-x text-slate-400">
           {has("face") && (
             <>
               <span className="flex items-center gap-2">
@@ -361,7 +379,7 @@ const videoLayers = [
         {source !== "live" && hasResult && (
           <div className="mt-8 space-y-6">
             {seconds !== null && (
-              <p className="text-xs text-slate-500">Finished in {seconds.toFixed(1)} s</p>
+              <p className="text-xl text-slate-500">Finished in {seconds.toFixed(1)} s</p>
             )}
 
             {has("face") && !has("phone") && (faceImage || faceVideo) && (
@@ -370,12 +388,12 @@ const videoLayers = [
 
                 {faceImage && (
                   <div className="overflow-x-auto rounded-lg border border-slate-800">
-                    <table className="w-full min-w-[500px] text-left text-xs">
+                    <table className="w-full min-w-[500px] text-left text-x">
                       <thead className="bg-[#172338] text-slate-400">
                         <tr>
-                          <th className="p-4">Person</th>
-                          <th className="p-4">Match</th>
-                          <th className="p-4">Detection</th>
+                          <th className="p-4 text-[18px]">Person</th>
+                          <th className="p-4 text-[18px]">Match</th>
+                          <th className="p-4 text-[18px]">Detection</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -417,7 +435,7 @@ const videoLayers = [
                     <table className="w-full min-w-[500px] text-left text-xs">
                       <thead className="bg-[#172338] text-slate-400">
                         <tr>
-                          <th className="p-4">Person</th>
+                          <th className="p-4 text-[17px]">Person</th>
                           <th className="p-4">First Seen</th>
                           <th className="p-4">Last Seen</th>
                           <th className="p-4">Best Match</th>
@@ -453,12 +471,12 @@ const videoLayers = [
 
             {has("phone") && (phoneImage || phoneVideo) && (
   <div>
-    <h2 className="mb-3 font-semibold">
+    <h2 className="mb-3 font-semibold text-[25px]">
       {has("face") ? "Face + Phone Detection" : "Phone Detection"}
     </h2>
 
     {phoneImage && (
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 ">
         <Stat title="Phones Detected" value={String(phoneImage.totalPhones)} />
         <Stat title="Phones In Hand" value={String(phoneImage.phonesInHand ?? 0)} />
       </div>
