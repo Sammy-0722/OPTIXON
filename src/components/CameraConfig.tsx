@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { MODELS, ModelId, useEnabledModels } from "../lib/models";
 import { Camera, CAMERAS_KEY, withLogin } from "../lib/cameras";
 import MultiLiveStream from "./MultiLiveStream";
@@ -13,6 +14,7 @@ type TestResult = {
   preview?: string | null;
   error?: string | null;
 };
+
 function CardVideo({
   camera,
   paused,
@@ -25,7 +27,9 @@ function CardVideo({
   const [failed, setFailed] = useState(false);
 
   // retry whenever the camera is re-tested or edited
-  useEffect(() => setFailed(false), [camera.checkedAt, camera.url]);
+  useEffect(() => {
+    setFailed(false);
+  }, [camera.checkedAt, camera.url]);
 
   if (paused || failed) return <>{fallback}</>;
 
@@ -46,12 +50,14 @@ type Filter = "all" | "online" | "offline";
 
 const STORAGE_KEY = CAMERAS_KEY;
 
-async function testStream(url: string): Promise<TestResult> {
+// force = true when a person pressed a button (it tries again right away).
+// force = false for automatic checks (they respect the backend's pause).
+async function testStream(url: string, force = true): Promise<TestResult> {
   try {
     const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/Cameras/test`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url }),
+      body: JSON.stringify({ url, force }),
     });
     if (!response.ok) return { ok: false, error: (await response.text()) || `Request failed (${response.status})` };
     return await response.json();
@@ -142,9 +148,12 @@ function CameraForm({
     onSave(camera, result?.preview ?? undefined);
   };
 
-  return (
+  // Drawn straight into <body>, so the page's header and sidebar can never sit on top of it
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
       <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-xl border border-slate-700 bg-[#0f1a2f] p-6">
@@ -260,7 +269,8 @@ function CameraForm({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -305,9 +315,12 @@ function CameraLiveModal({
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  return (
+  // Drawn straight into <body>, so the page's header and sidebar can never sit on top of it
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
     <div
-      className={`fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/75 p-4 backdrop-blur-sm transition-opacity duration-200 ${
+      className={`fixed inset-0 z-[1000] flex items-start justify-center overflow-y-auto bg-black/75 p-4 backdrop-blur-sm transition-opacity duration-200 ${
         shown ? "opacity-100" : "opacity-0"
       }`}
       onClick={(e) => e.target === e.currentTarget && close()}
@@ -355,11 +368,12 @@ function CameraLiveModal({
             autoStart
             popup
             viewOnly
-  cameraId={camera.id}
+            cameraId={camera.id}
           />
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -396,27 +410,35 @@ export default function CameraConfig() {
       // storage can be unavailable
     }
   }, [cameras, loaded]);
+
+  // Send the list to the backend monitor
   useEffect(() => {
-  if (!loaded) return;
-  fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/CameraMonitor/sync`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(
-      cameras.map((c) => ({
-        id: c.id, name: c.name, location: c.location, url: withLogin(c), modules: c.modules,
-      }))
-    ),
-  })
-    .then((r) => { if (!r.ok) console.error("camera sync failed:", r.status); })
-    .catch((e) => console.error("camera sync error:", e));
-}, [cameras, loaded]);
+    if (!loaded) return;
+    fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/CameraMonitor/sync`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(
+        cameras.map((c) => ({
+          id: c.id,
+          name: c.name,
+          location: c.location,
+          url: withLogin(c),
+          modules: c.modules,
+        }))
+      ),
+    })
+      .then((r) => {
+        if (!r.ok) console.error("camera sync failed:", r.status);
+      })
+      .catch((e) => console.error("camera sync error:", e));
+  }, [cameras, loaded]);
 
   const update = (id: string, change: Partial<Camera>) =>
     setCameras((list) => list.map((c) => (c.id === id ? { ...c, ...change } : c)));
 
-  const testOne = async (camera: Camera) => {
+  const testOne = async (camera: Camera, force = true) => {
     setTesting((t) => [...t, camera.id]);
-    const result = await testStream(withLogin(camera));
+    const result = await testStream(withLogin(camera), force);
     update(camera.id, {
       status: result.ok ? "online" : "offline",
       width: result.width,
@@ -429,21 +451,22 @@ export default function CameraConfig() {
   };
 
   // One at a time: IP cameras only allow a few connections
-  const testAll = async () => {
-    for (const camera of cameras) await testOne(camera);
+  const testAll = async (force = true) => {
+    for (const camera of cameras) await testOne(camera, force);
   };
+
   const autoTested = useRef(false);
 
-useEffect(() => {
-  if (!loaded || autoTested.current || cameras.length === 0) return;
-  // flag is set inside the timeout so React Strict Mode's double-run
-  // (which clears the first timeout) doesn't cancel the test for good
-  const t = setTimeout(() => {
-    autoTested.current = true;
-    void testAll();
-  }, 0);
-  return () => clearTimeout(t);
-}, [loaded, cameras]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!loaded || autoTested.current || cameras.length === 0) return;
+    // flag is set inside the timeout so React Strict Mode's double-run
+    // (which clears the first timeout) doesn't cancel the test for good
+    const t = setTimeout(() => {
+      autoTested.current = true;
+      void testAll(false); // automatic check: respects the backend's pause
+    }, 0);
+    return () => clearTimeout(t);
+  }, [loaded, cameras]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = (camera: Camera, preview?: string) => {
     setCameras((list) =>
@@ -483,9 +506,9 @@ useEffect(() => {
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold sm:text-4xl">Connected Video Streams</h1>
-<p className="mt-2 text-base text-slate-400">
-  Manage RTSP endpoints, IP cameras and the modules that run on each one.
-</p>
+          <p className="mt-2 text-base text-slate-400">
+            Manage RTSP endpoints, IP cameras and the modules that run on each one.
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -496,7 +519,7 @@ useEffect(() => {
           </div>
           {cameras.length > 0 && (
             <button
-              onClick={testAll}
+              onClick={() => testAll(true)}
               disabled={testing.length > 0}
               className="rounded-md border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:text-white disabled:opacity-50"
             >
@@ -530,105 +553,105 @@ useEffect(() => {
         </div>
       ) : (
         <div className="grid gap-6 md:grid-cols-2 2xl:grid-cols-3">
-  {shown.map((c) => {
-    const busy = testing.includes(c.id);
-    const preview = previews[c.id];
-    return (
-      <div key={c.id} className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0f1a2f]">
-        <div className="relative flex aspect-video items-center justify-center bg-[#0a1324]">
-          {c.status === "offline" ? (
-  <p className="px-6 text-center text-sm text-slate-500">{c.error || "Camera unreachable"}</p>
-) : (
-  <CardVideo
-    camera={c}
-    paused={openId === c.id}
-    fallback={
-      preview ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={`data:image/jpeg;base64,${preview}`} alt={c.name} className="h-full w-full object-cover" />
-      ) : (
-        <p className="px-6 text-center text-sm text-slate-500">{busy ? "Connecting…" : "Loading…"}</p>
-      )
-    }
-  />
-)}
+          {shown.map((c) => {
+            const busy = testing.includes(c.id);
+            const preview = previews[c.id];
+            return (
+              <div key={c.id} className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0f1a2f]">
+                <div className="relative flex aspect-video items-center justify-center bg-[#0a1324]">
+                  {c.status === "offline" ? (
+                    <p className="px-6 text-center text-sm text-slate-500">{c.error || "Camera unreachable"}</p>
+                  ) : (
+                    <CardVideo
+                      camera={c}
+                      paused={openId === c.id}
+                      fallback={
+                        preview ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={`data:image/jpeg;base64,${preview}`} alt={c.name} className="h-full w-full object-cover" />
+                        ) : (
+                          <p className="px-6 text-center text-sm text-slate-500">{busy ? "Connecting…" : "Loading…"}</p>
+                        )
+                      }
+                    />
+                  )}
 
-          <span
-            className={`absolute left-3 top-3 rounded-full border  px-3 py-1 text-xs font-semibold ${
-              c.status === "online"
-                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                : c.status === "offline"
-                ? "border-red-500/40 bg-red-500/15 text-red-300"
-                : "border-slate-600 bg-slate-700/30 text-slate-300"
-            }`}
-          >
-            ● {busy ? "testing…" : c.status === "unknown" ? "not tested" : c.status}
-          </span>
-          {c.width && (
-            <span className="absolute right-3 top-3 rounded bg-black/60 px-2 py-1 font-mono text-xs">
-              {c.width}×{c.height}
-            </span>
-          )}
+                  <span
+                    className={`absolute left-3 top-3 rounded-full border px-3 py-1 text-xs font-semibold ${
+                      c.status === "online"
+                        ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                        : c.status === "offline"
+                        ? "border-red-500/40 bg-red-500/15 text-red-300"
+                        : "border-slate-600 bg-slate-700/30 text-slate-300"
+                    }`}
+                  >
+                    ● {busy ? "testing…" : c.status === "unknown" ? "not tested" : c.status}
+                  </span>
+                  {c.width && (
+                    <span className="absolute right-3 top-3 rounded bg-black/60 px-2 py-1 font-mono text-xs">
+                      {c.width}×{c.height}
+                    </span>
+                  )}
+                </div>
+
+                <div className="p-6">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      <h3 className="truncate text-lg font-semibold">{c.name}</h3>
+                      <p className="mt-1 truncate text-sm text-slate-400">📍 {c.location}</p>
+                    </div>
+                    <div className="flex gap-3 text-lg text-slate-400">
+                      <button onClick={() => setEditing(c)} className="hover:text-white" title="Edit" aria-label="Edit camera">✎</button>
+                      <button onClick={() => remove(c)} className="hover:text-red-400" title="Delete" aria-label="Delete camera">🗑</button>
+                    </div>
+                  </div>
+
+                  <p className="mt-4 truncate rounded-lg border border-slate-800 bg-[#101b2e] px-3 py-2.5 font-mono text-xs text-slate-300" title={c.url}>
+                    {c.url}
+                  </p>
+
+                  <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                    Modules:
+                    {c.modules.length === 0 && <span className="text-slate-600">none</span>}
+                    {c.modules.map((id) => {
+                      const m = MODELS.find((x) => x.id === id);
+                      const owned = enabled.includes(id);
+                      return (
+                        <span
+                          key={id}
+                          title={owned ? "" : "This module is no longer enabled for your account"}
+                          className={`rounded-md border px-2.5 py-0.5 text-xs ${
+                            owned ? "border-blue-500/50 bg-blue-500/10 text-blue-300" : "border-slate-700 text-slate-600 line-through"
+                          }`}
+                        >
+                          {m?.name.split(" ")[0] ?? id}
+                        </span>
+                      );
+                    })}
+                  </div>
+
+                  <div className="mt-5 flex gap-3 border-t border-slate-800 pt-5">
+                    <button
+                      onClick={() => testOne(c)}
+                      disabled={busy}
+                      className="rounded-lg border border-slate-600 px-6 py-3 text-base font-medium text-slate-200 hover:border-slate-400 disabled:opacity-50"
+                    >
+                      ⟳ Test Connection
+                    </button>
+                    <button
+                      onClick={() => setOpenId(c.id)}
+                      title="Open the live processed stream"
+                      className="rounded-lg border border-blue-500/50 bg-blue-500/10 px-4 py-2.5 text-xs font-medium text-blue-300 hover:bg-blue-500/20"
+                    >
+                      👁 Live view
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
-
-        <div className="p-6">
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <h3 className="truncate text-lg font-semibold">{c.name}</h3>
-              <p className="mt-1 truncate text-sm text-slate-400">📍 {c.location}</p>
-            </div>
-            <div className="flex gap-3 text-lg text-slate-400">
-              <button onClick={() => setEditing(c)} className="hover:text-white" title="Edit" aria-label="Edit camera">✎</button>
-              <button onClick={() => remove(c)} className="hover:text-red-400" title="Delete" aria-label="Delete camera">🗑</button>
-            </div>
-          </div>
-
-          <p className="mt-4 truncate rounded-lg border border-slate-800 bg-[#101b2e] px-3 py-2.5 font-mono text-xs text-slate-300" title={c.url}>
-            {c.url}
-          </p>
-
-          <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-slate-400">
-            Modules:
-            {c.modules.length === 0 && <span className="text-slate-600">none</span>}
-            {c.modules.map((id) => {
-              const m = MODELS.find((x) => x.id === id);
-              const owned = enabled.includes(id);
-              return (
-                <span
-                  key={id}
-                  title={owned ? "" : "This module is no longer enabled for your account"}
-                  className={`rounded-md border px-2.5 py-0.5 text-xs ${
-                    owned ? "border-blue-500/50 bg-blue-500/10 text-blue-300" : "border-slate-700 text-slate-600 line-through"
-                  }`}
-                >
-                  {m?.name.split(" ")[0] ?? id}
-                </span>
-              );
-            })}
-          </div>
-
-          <div className="mt-5 flex gap-3 border-t border-slate-800 pt-5">
-            <button
-              onClick={() => testOne(c)}
-              disabled={busy}
-              className="rounded-lg border border-slate-600 px-6 py-3 text-base font-medium text-slate-200 hover:border-slate-400 disabled:opacity-50"
-            >
-              ⟳ Test Connection
-            </button>
-            <button
-              onClick={() => setOpenId(c.id)}
-              title="Open the live processed stream"
-              className="rounded-lg border border-blue-500/50 bg-blue-500/10 px-4 py-2.5 text-xs font-medium text-blue-300 hover:bg-blue-500/20"
-            >
-              👁 Live view
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  })}
-</div>
-)}
+      )}
 
       {openCamera && (
         <CameraLiveModal
@@ -638,9 +661,7 @@ useEffect(() => {
           onEdit={() => {
             setOpenId(null);
             setEditing(openCamera);
-
           }}
-         
         />
       )}
 

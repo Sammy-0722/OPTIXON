@@ -767,11 +767,13 @@ export default function MultiLiveStream({
   };
 
   // View-only: the server already runs the models; this only shows its results
+  // View-only: the server already runs the models; this only shows its results
   const watch = async (session: number) => {
     const api = `${process.env.NEXT_PUBLIC_API_URL}/api/CameraMonitor/${cameraId}`;
     let bestVersion = 0;
     let lastAlert = "";
     let first = true;
+    let delay = 1000; // normal speed; grows after each failure, resets on success
 
     while (sessionRef.current === session) {
       try {
@@ -782,7 +784,9 @@ export default function MultiLiveStream({
           setError(
             "The server is not processing this camera yet. Close and reopen in a few seconds.",
           );
+          delay = Math.min(delay * 2, 30000);
         } else {
+          delay = 1000;
           const s: ServerState = await r.json();
           setError(
             s.status === "offline" || s.status === "error"
@@ -849,11 +853,13 @@ export default function MultiLiveStream({
           }
         }
       } catch {
-        if (sessionRef.current === session)
-          setError("Cannot reach the server.");
+        if (sessionRef.current === session) {
+          setError("Cannot reach the server. Retrying...");
+          delay = Math.min(delay * 2, 30000); // 2s, 4s, 8s ... up to 30s
+        }
       }
 
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await new Promise((resolve) => setTimeout(resolve, delay));
     }
   };
 
