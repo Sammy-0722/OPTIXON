@@ -21,11 +21,11 @@ import { detectPhonesInStream } from "../lib/phoneApi";
 import { recognizeStream } from "../lib/faceApi";
 
 // ---- Settings ----
-const SNAP_COOLDOWN_MS = 10000;
 const LIMIT_SECONDS = 20; // phone in hand this long (with a person) -> alert
 const GRACE_MS = 5000; // the timer survives a gap this short
 const LOST_AFTER_MS = 12000; // a phone not seen this long is forgotten
 const HAND_HOLD_MS = 4000;
+const IMPROVE_MARGIN = 0.02; // a new frame must beat the old one by this much to replace it
 
 // ---- Simple phone tracker ----
 type Box = { x: number; y: number; width: number; height: number };
@@ -37,11 +37,21 @@ type Track = {
   handSince: number | null;
   lastQualified: number;
   alerted: boolean;
-  snapped: boolean;
   vx: number; // speed in px per ms
   vy: number;
 };
 type PersonRow = { name: string; first: number; last: number; best: number };
+
+// One snapshot per person (or per untracked phone). Replaced only by a better frame.
+type Snap = {
+  key: string; // person name, or "phone-<trackId>" when no face is known
+  name: string;
+  frame: string; // base64 jpeg
+  boxes: OverlayBox[];
+  score: number;
+  at: number; // when this version was captured
+  saved: boolean;
+};
 
 const iou = (a: Box, b: Box) => {
   const x1 = Math.max(a.x, b.x);
@@ -151,7 +161,6 @@ function updateTracks(
       handSince: null,
       lastQualified: 0,
       alerted: false,
-      snapped: false,
       vx: 0,
       vy: 0,
     });
@@ -172,6 +181,7 @@ function updateTracks(
     ids,
   };
 }
+
 // ---- Tables ----
 export function ResultTable({
   rows,
@@ -275,13 +285,14 @@ export function ObjectTable({
   );
 }
 
-type BestSnapshot = { frame: string; boxes: OverlayBox[]; score: number };
 type ServerState = {
   status: string;
   error?: string | null;
   phonesInHand: number;
   heldSeconds: number;
   bestVersion: number;
+  // Best snapshots from the server, one per person (each has a "key" used by /best?key=)
+  shots?: Record<string, unknown>[];
   alerts: { at: string; snapshotUrl?: string | null }[];
   people: {
     employeeId: string;
@@ -294,7 +305,72 @@ type ServerState = {
 };
 
 const clock = (ms: number) => new Date(ms).toLocaleTimeString();
-// Plays a short alarm (three beeps) using the browser's audio, no sound file needed
+
+// ---- Snapshot playlist (one entry per person, like a YouTube playlist) ----
+function SnapshotPlaylist({
+  snaps,
+  selectedKey,
+  onSelect,
+  emptyText,
+}: {
+  snaps: Snap[];
+  selectedKey: string | null;
+  onSelect: (k: string) => void;
+  emptyText: string;
+}) {
+  if (snaps.length === 0) {
+    return (
+      <p className="flex min-h-[260px] items-center justify-center rounded-xl border border-dashed border-slate-700 bg-[#101b2e] p-8 text-center text-sm text-slate-500">
+        {emptyText}
+      </p>
+    );
+  }
+
+  // Pinned snapshot if the user clicked one, otherwise the newest person
+  const current =
+    snaps.find((s) => s.key === selectedKey) ?? snaps[snaps.length - 1];
+
+  return (
+    <div className="space-y-3">
+      <div className="overflow-hidden rounded-xl border border-slate-800 bg-[#101b2e] p-1.5 [&>*]:!w-full [&_img]:!h-auto [&_img]:!w-full [&_img]:!max-h-none [&_img]:!max-w-none">
+        <OverlayImage
+          src={`data:image/jpeg;base64,${current.frame}`}
+          boxes={current.boxes}
+        />
+      </div>
+      <p className="text-sm font-semibold text-slate-200">{current.name}</p>
+
+      <ul className="max-h-[360px] space-y-2 overflow-y-auto pr-1">
+        {snaps.map((s) => (
+          <li key={s.key}>
+            <button
+              onClick={() => onSelect(s.key)}
+              className={`flex w-full items-center gap-3 rounded-lg border p-2 text-left transition ${
+                s.key === current.key
+                  ? "border-blue-500 bg-blue-500/10"
+                  : "border-slate-800 bg-[#101b2e] hover:border-slate-600"
+              }`}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={`data:image/jpeg;base64,${s.frame}`}
+                alt={s.name}
+                className="h-14 w-24 shrink-0 rounded object-cover"
+              />
+              <div className="min-w-0">
+                <p className="truncate text-sm text-slate-200">{s.name}</p>
+                <p className="text-xs text-slate-500">
+                  {clock(s.at)} · {Math.round(Math.min(s.score, 1) * 100)}%
+                </p>
+              </div>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 // Plays a loud alarm (about 4 seconds) using the browser's audio, no sound file needed
 function playAlarm() {
   try {
@@ -361,7 +437,6 @@ export default function MultiLiveStream({
   const [streamSrc, setStreamSrc] = useState("");
   const [layers, setLayers] = useState<Record<string, OverlayBox[]>>({});
   const [error, setError] = useState("");
-  const [best, setBest] = useState<BestSnapshot | null>(null);
   const [personRows, setPersonRows] = useState<ResultRow[]>([]);
   const [objectRows, setObjectRows] = useState<ObjectRow[]>([]);
   const [timer, setTimer] = useState<{ name: string; seconds: number } | null>(
@@ -381,14 +456,16 @@ export default function MultiLiveStream({
   const tracksRef = useRef<Track[]>([]);
   const nextIdRef = useRef(1);
 
-  const bestRef = useRef<(BestSnapshot & { saved: boolean }) | null>(null);
+  // One snapshot per person: key -> Snap
+  const snapsRef = useRef<Map<string, Snap>>(new Map());
+  const [snaps, setSnaps] = useState<Snap[]>([]);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+
   const running = streamSrc !== "";
 
   const faceOn = modelIds.includes("face");
   const phoneOnly = modelIds.includes("phone") && !faceOn;
-  const lastSnapRef = useRef(0);
   const lastFrameRef = useRef(0);
-  const lastBestRef = useRef(0);
   const [peopleRows, setPeopleRows] = useState<PersonRow[]>([]);
   const peopleRef = useRef<Map<string, PersonRow>>(new Map());
   const [viewCounts, setViewCounts] = useState<Record<string, number>>({});
@@ -398,10 +475,37 @@ export default function MultiLiveStream({
     setLayers(layersRef.current);
   };
 
-  // Saves the single snapshot (plain image) once
-  const saveBest = async () => {
-    const snap = bestRef.current;
-    if (!snap || snap.saved) return;
+  // Adds a person's snapshot, or replaces it ONLY if the new one is better.
+  // Other people's snapshots are never touched.
+  const offerSnap = (
+    key: string,
+    name: string,
+    frame: string,
+    boxes: OverlayBox[],
+    score: number,
+    opts?: { force?: boolean; saved?: boolean },
+  ) => {
+    const prev = snapsRef.current.get(key);
+    if (prev && !opts?.force && score <= prev.score + IMPROVE_MARGIN)
+      return false;
+
+    snapsRef.current.set(key, {
+      key,
+      name,
+      frame,
+      boxes,
+      score,
+      at: Date.now(),
+      saved: opts?.saved ?? false,
+    });
+    // Map keeps insertion order, so the list order stays stable (first come, first listed)
+    setSnaps([...snapsRef.current.values()]);
+    return true;
+  };
+
+  // Saves one snapshot (plain image) once
+  const saveSnap = async (snap: Snap) => {
+    if (snap.saved) return;
     snap.saved = true;
 
     try {
@@ -439,6 +543,11 @@ export default function MultiLiveStream({
     }
   };
 
+  // Saves every snapshot that is not saved yet
+  const saveBest = async () => {
+    for (const s of snapsRef.current.values()) await saveSnap(s);
+  };
+
   const stop = () => {
     sessionRef.current++;
     setStreamSrc("");
@@ -474,12 +583,15 @@ export default function MultiLiveStream({
           tracksRef.current = tracked.tracks;
 
           const qualified = new Set<number>();
-          const heldDets: typeof dets = [];
           const phones: OverlayBox[] = [];
-          let registeredCount = 0;
           let alertName = "";
+          let alertKey = "";
           let alertTrack = null as Track | null;
           let longest = { name: "", seconds: 0 };
+
+          // Who is holding a phone in this poll, with the best phone confidence
+          const heldPeople = new Map<string, number>(); // name -> confidence
+          const heldTracks = new Map<number, number>(); // trackId -> confidence (no face case)
 
           phoneBoxes(dets).forEach((p, i) => {
             const d = dets[i];
@@ -493,7 +605,6 @@ export default function MultiLiveStream({
 
             if (!held) return; // phones that are not in a hand are ignored
 
-            heldDets.push(d);
             qualified.add(track.id);
             track.handSince ??= now;
             track.lastQualified = now;
@@ -508,6 +619,8 @@ export default function MultiLiveStream({
                 last: now,
               });
 
+              heldTracks.set(track.id, d.confidence);
+
               // Phone-only mode: detect and snapshot, no timer, no alarm
               if (phoneOnly) {
                 phones.push({ ...box, label: "Phone in hand" });
@@ -518,6 +631,7 @@ export default function MultiLiveStream({
                 longest = { name: "Phone", seconds };
               if (seconds >= LIMIT_SECONDS && !track.alerted && !alertName) {
                 alertName = "Phone";
+                alertKey = `phone-${track.id}`;
                 alertTrack = track;
               }
               phones.push({
@@ -534,11 +648,16 @@ export default function MultiLiveStream({
               time: now,
               confidence: d.confidence,
             });
-            if (m.registered) registeredCount++;
+            if (m.registered)
+              heldPeople.set(
+                m.name,
+                Math.max(heldPeople.get(m.name) ?? 0, d.confidence),
+              );
 
             if (seconds > longest.seconds) longest = { name: m.name, seconds };
             if (seconds >= LIMIT_SECONDS && !track.alerted && !alertName) {
               alertName = m.name;
+              alertKey = m.name;
               alertTrack = track;
             }
             phones.push({
@@ -546,8 +665,6 @@ export default function MultiLiveStream({
               label: `${m.name}: phone in hand ${Math.floor(seconds)}s`,
             });
           });
-
-          const inHandCount = phones.length;
 
           // Timer resets if the phone was out of hand (or not visible) longer than the grace time
           for (const t of tracksRef.current) {
@@ -603,7 +720,7 @@ export default function MultiLiveStream({
             );
           }
 
-          // Snapshot logic
+          // ---- Snapshot logic: one entry per person ----
           const frame = result.frameBase64;
 
           if (askFrame && phones.length > 0 && !frame) setNoFrame(true);
@@ -611,19 +728,14 @@ export default function MultiLiveStream({
           if (frame && phones.length > 0) {
             setNoFrame(false);
             const all = [...faceBoxesNow, ...phones];
-            const top = Math.max(...heldDets.map((d) => d.confidence));
-            const score =
-              registeredCount * 100 + inHandCount * 50 + all.length * 10 + top;
 
+            // 1) Alert frame: always becomes that person's snapshot, saved right away
             if (alertName && alertTrack) {
               alertTrack.alerted = true;
-              bestRef.current = {
-                frame,
-                boxes: all,
-                score: Infinity,
-                saved: false,
-              };
-              setBest({ frame, boxes: all, score });
+              offerSnap(alertKey, alertName, frame, all, 10, { force: true });
+              const s = snapsRef.current.get(alertKey);
+              if (s) void saveSnap(s);
+
               setAlertText(
                 alertName === "Phone"
                   ? `ALERT: a phone has been in hand for ${LIMIT_SECONDS} seconds.`
@@ -631,33 +743,21 @@ export default function MultiLiveStream({
               );
               setTimeout(() => setAlertText(""), 8000);
               playAlarm();
-              void saveBest();
-            } else if (phoneOnly) {
-              const fresh = tracked.tracks.filter(
-                (t) => qualified.has(t.id) && !t.snapped,
+            }
+
+            // 2) Normal frames: replaced only when this person's frame is better
+            if (personMode) {
+              heldPeople.forEach((conf, name) =>
+                offerSnap(name, name, frame, all, conf),
               );
-              if (
-                fresh.length > 0 &&
-                now - lastSnapRef.current > SNAP_COOLDOWN_MS
-              ) {
-                fresh.forEach((t) => (t.snapped = true));
-                lastSnapRef.current = now;
-                bestRef.current = { frame, boxes: all, score, saved: false };
-                setBest({ frame, boxes: all, score });
-                void saveBest();
-              }
-            } else if (
-              !bestRef.current ||
-              (score > bestRef.current.score + 5 &&
-                now - lastBestRef.current > 2000)
-            ) {
-              lastBestRef.current = now;
-              bestRef.current = { frame, boxes: all, score, saved: false };
-              setBest({ frame, boxes: all, score });
+            } else {
+              heldTracks.forEach((conf, trackId) =>
+                offerSnap(`phone-${trackId}`, `Phone #${trackId}`, frame, all, conf),
+              );
             }
           }
         } else if (id === "face" && !modelIds.includes("phone")) {
-          // Face-only camera: also keep the best snapshot and a people table
+          // Face-only camera: keep one best snapshot per person and a people table
           const data = await recognizeStream(link);
           if (sessionRef.current !== session) break;
 
@@ -681,22 +781,16 @@ export default function MultiLiveStream({
             setPeopleRows([...peopleRef.current.values()]);
 
             if (data.imageBase64) {
-              const score =
-                known.length * 100 +
-                Math.max(...known.map((d) => d.similarity ?? 0));
-              if (!bestRef.current || score > bestRef.current.score + 0.05) {
+              for (const d of known) {
                 // saved: true, because the face module already stores its own snapshots
-                bestRef.current = {
-                  frame: data.imageBase64,
-                  boxes: faceLayerBoxes,
-                  score,
-                  saved: true,
-                };
-                setBest({
-                  frame: data.imageBase64,
-                  boxes: faceLayerBoxes,
-                  score,
-                });
+                offerSnap(
+                  d.name,
+                  d.name,
+                  data.imageBase64,
+                  faceLayerBoxes,
+                  d.similarity ?? 0,
+                  { saved: true },
+                );
               }
             }
           }
@@ -733,8 +827,9 @@ export default function MultiLiveStream({
     objectsRef.current = new Map();
     tracksRef.current = [];
     nextIdRef.current = 1;
-    bestRef.current = null;
-    setBest(null);
+    snapsRef.current = new Map();
+    setSnaps([]);
+    setSelectedKey(null);
     setPersonRows([]);
     peopleRef.current = new Map();
     setPeopleRows([]);
@@ -744,9 +839,7 @@ export default function MultiLiveStream({
     setSavedFile("");
     setSaveError("");
     setNoFrame(false);
-    lastSnapRef.current = 0;
     lastFrameRef.current = 0;
-    lastBestRef.current = 0;
 
     const session = ++sessionRef.current;
 
@@ -767,12 +860,11 @@ export default function MultiLiveStream({
   };
 
   // View-only: the server already runs the models; this only shows its results
-  // View-only: the server already runs the models; this only shows its results
   const watch = async (session: number) => {
     const api = `${process.env.NEXT_PUBLIC_API_URL}/api/CameraMonitor/${cameraId}`;
-    let bestVersion = 0;
     let lastAlert = "";
     let first = true;
+    const seen = new Map<string, string>(); // shot key -> fingerprint of the last version fetched
     let delay = 1000; // normal speed; grows after each failure, resets on success
 
     while (sessionRef.current === session) {
@@ -834,22 +926,39 @@ export default function MultiLiveStream({
           }
           first = false;
 
-          // Best snapshot: the server draws the boxes on it already
-          if (s.bestVersion !== bestVersion) {
-            bestVersion = s.bestVersion;
-            if (bestVersion > 0) {
-              const img = await fetch(`${api}/best?v=${bestVersion}`);
-              if (img.ok) {
-                const blob = await img.blob();
-                const frame = await new Promise<string>((resolve) => {
-                  const fr = new FileReader();
-                  fr.onload = () => resolve(String(fr.result).split(",")[1]);
-                  fr.readAsDataURL(blob);
-                });
-                if (sessionRef.current === session)
-                  setBest({ frame, boxes: [], score: 0 });
-              }
-            }
+          // Snapshots: the server keeps one best shot per person (s.shots)
+          // and draws the boxes on the image already.
+          const toBase64 = (blob: Blob) =>
+            new Promise<string>((resolve) => {
+              const fr = new FileReader();
+              fr.onload = () => resolve(String(fr.result).split(",")[1]);
+              fr.readAsDataURL(blob);
+            });
+          const str = (v: unknown) =>
+            typeof v === "string" && v.trim() !== "" ? v : "";
+
+          for (const sh of s.shots ?? []) {
+            const key = str(sh.key) || str(sh.Key);
+            if (!key) continue;
+
+            // If anything in the shot changed (score, time, version...), fetch the new image
+            const fingerprint = JSON.stringify(sh);
+            if (seen.get(key) === fingerprint) continue;
+
+            const img = await fetch(
+              `${api}/best?key=${encodeURIComponent(key)}&t=${Date.now()}`,
+            );
+            if (!img.ok || sessionRef.current !== session) continue;
+            seen.set(key, fingerprint);
+
+            const name =
+              str(sh.name) || str(sh.label) || str(sh.title) || key;
+            const score = Number(sh.similarity ?? sh.score ?? sh.confidence ?? 1);
+
+            offerSnap(key, name, await toBase64(await img.blob()), [], score, {
+              force: true,
+              saved: true,
+            });
           }
         }
       } catch {
@@ -874,16 +983,18 @@ export default function MultiLiveStream({
   }, []);
 
   // When the component is removed (for example the live view is closed),
-  // stop the loops and save the best snapshot
+  // stop the loops and save the snapshots
   useEffect(
     () => () => {
       sessionRef.current++;
       void saveBest();
     },
-
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
+
   const boxes = Object.values(layers).flat();
+
   if (popup) {
     const phoneOn = modelIds.includes("phone");
     const boxes = viewOnly ? [] : Object.values(layers).flat();
@@ -926,7 +1037,12 @@ export default function MultiLiveStream({
             </span>
             {modelIds.map((id) => (
               <span key={id}>
-                {MODELS.find((m) => m.id === id)?.name}: {viewOnly ? (viewCounts[id] ?? 0) : running ? (layers[id]?.length ?? 0) : "--"}
+                {MODELS.find((m) => m.id === id)?.name}:{" "}
+                {viewOnly
+                  ? (viewCounts[id] ?? 0)
+                  : running
+                    ? (layers[id]?.length ?? 0)
+                    : "--"}
               </span>
             ))}
             {running && timer && (
@@ -1010,10 +1126,10 @@ export default function MultiLiveStream({
           </div>
         </div>
 
-        {/* Right: best snapshot */}
+        {/* Right: snapshot playlist (one snapshot per person) */}
         <aside className="xl:sticky xl:top-0 xl:self-start">
           <h3 className="mb-3 text-base font-semibold text-slate-200">
-            Best snapshot
+            Best snapshots
             {savedFile && (
               <span className="ml-2 text-sm text-emerald-400">saved</span>
             )}
@@ -1031,26 +1147,21 @@ export default function MultiLiveStream({
             </p>
           )}
 
-          {best ? (
-            <div
-              className={`overflow-hidden rounded-xl border border-slate-800 bg-[#101b2e] p-1.5 ${fill}`}
-            >
-              <OverlayImage
-                src={`data:image/jpeg;base64,${best.frame}`}
-                boxes={best.boxes}
-              />
-            </div>
-          ) : (
-            <p className="flex min-h-[260px] items-center justify-center rounded-xl border border-dashed border-slate-700 bg-[#101b2e] p-8 text-center text-sm text-slate-500">
-              {modelIds.includes("phone")
-                ? "The best snapshot appears here when a phone is detected."
-                : "The best snapshot appears here when a registered person is recognized."}
-            </p>
-          )}
+          <SnapshotPlaylist
+            snaps={snaps}
+            selectedKey={selectedKey}
+            onSelect={setSelectedKey}
+            emptyText={
+              modelIds.includes("phone")
+                ? "Snapshots appear here when a phone is detected."
+                : "Snapshots appear here when a registered person is recognized."
+            }
+          />
 
           <p className="mt-3 text-sm text-slate-500">
-            It updates when a better frame appears, and is saved when you close
-            this window.
+            Each person has one snapshot. It is replaced only when a better
+            frame of that same person appears, and snapshots are saved when you
+            close this window.
           </p>
         </aside>
       </div>
@@ -1107,7 +1218,11 @@ export default function MultiLiveStream({
       </div>
 
       <div className="mt-3 flex flex-wrap gap-4 text-x text-slate-400">
-        <span className={running ? "text-emerald-400" : "text-slate-500 font-semibold"}>
+        <span
+          className={
+            running ? "text-emerald-400" : "text-slate-500 font-semibold"
+          }
+        >
           {running ? "● Live" : "○ Stopped"}
         </span>
         {modelIds.map((id) => {
@@ -1129,7 +1244,7 @@ export default function MultiLiveStream({
         <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <div>
             <h3 className="mb-2 text-2xl font-semibold text-slate-300">
-              Snapshot
+              Snapshots
               {savedFile && (
                 <span className="ml-2 text-emerald-400">
                   saved: {savedFile}
@@ -1150,16 +1265,12 @@ export default function MultiLiveStream({
               </p>
             )}
 
-            {best ? (
-              <OverlayImage
-                src={`data:image/jpeg;base64,${best.frame}`}
-                boxes={best.boxes}
-              />
-            ) : (
-              <p className="text-x text-slate-500">
-                No snapshot yet. It appears here once a phone is detected.
-              </p>
-            )}
+            <SnapshotPlaylist
+              snaps={snaps}
+              selectedKey={selectedKey}
+              onSelect={setSelectedKey}
+              emptyText="No snapshot yet. It appears here once a phone is detected."
+            />
           </div>
 
           <div>

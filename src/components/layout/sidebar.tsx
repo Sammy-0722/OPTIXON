@@ -13,6 +13,7 @@ const navigation = [
       { name: "Dashboard", href: "/dashboard", icon: "▦" },
       { name: "Cameras", href: "/cameras", icon: "▣" },
       { name: "Alerts", href: "/alerts", iocns: "♧" },
+      
     ],
   },
   {
@@ -20,6 +21,7 @@ const navigation = [
     items: [
       { name: "Face Recongition", href: "/facerecognition", icon: "◎" },
       { name: "Phone Detection", href: "/phone-detection", icon: "▯" },
+      {name:"Traffic Management",href:"/Traffic-Management",icon:"🚨"}
     ],
   },
   {
