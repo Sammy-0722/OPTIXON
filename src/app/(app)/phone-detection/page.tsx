@@ -1,6 +1,6 @@
 "use client";
 
-import ModelWorkspace from "../../components/ModelWorkspace";
+import ModelWorkspace from "@/components/ModelWorkspace";
 
 export default function PhoneDetectionPage() {
   return (

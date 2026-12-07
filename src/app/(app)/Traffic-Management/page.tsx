@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { Car } from "lucide-react";
 import * as signalR from "@microsoft/signalr"; // npm i @microsoft/signalr
+import { PageHeader } from "@/components/ui/kit";
+import { Workspace, glass, tabBtn } from "@/components/ui/studio";
 
 /**
  * Traffic Management: src/app/Traffic-Management/page.tsx
@@ -160,20 +163,32 @@ const STATE_TEXT: Record<State, string> = {
   error: "Error",
 };
 const REC_STATUS: Record<string, { text: string; cls: string }> = {
-  ready: { text: "Ready", cls: "bg-emerald-900/40 text-emerald-300" },
+  ready: {
+    text: "Ready",
+    cls: "border border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
+  },
   "ready-no-h264": {
     text: "Needs ffmpeg",
-    cls: "bg-amber-900/40 text-amber-300",
+    cls: "border border-amber-500/30 bg-amber-500/10 text-amber-300",
   },
-  processing: { text: "Converting…", cls: "bg-blue-900/40 text-blue-300" },
-  recording: { text: "Recording…", cls: "bg-blue-900/40 text-blue-300" },
-  failed: { text: "Failed", cls: "bg-red-900/40 text-red-300" },
+  processing: {
+    text: "Converting…",
+    cls: "border border-blue-500/30 bg-blue-500/10 text-blue-300",
+  },
+  recording: {
+    text: "Recording…",
+    cls: "border border-blue-500/30 bg-blue-500/10 text-blue-300",
+  },
+  failed: {
+    text: "Failed",
+    cls: "border border-red-500/30 bg-red-500/10 text-red-300",
+  },
 };
 
 const focus =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500";
-const field = `h-11 w-full rounded-lg border border-[#1d2c47] bg-[#0a1324] px-3 text-sm text-slate-100 placeholder:text-slate-500 disabled:opacity-60 ${focus}`;
-const card = "rounded-xl border border-[#1a2740] bg-[#0c1424]";
+const field = `h-10 w-full rounded-lg border border-[#1e2a47] bg-[#0b1425] px-3 text-sm text-slate-100 placeholder:text-slate-500 disabled:opacity-60 ${focus}`;
+const card = glass;
 
 const time = (ms: number) => new Date(ms).toLocaleTimeString();
 const fmtDate = (iso: string) =>
@@ -721,47 +736,42 @@ export default function TrafficManagementPage() {
   const madeHidden = madeFlags ? hiddenNames(madeFlags) : [];
 
   return (
-    <div className="mx-auto w-[89%] max-w-none px-2 py-8 text-slate-100">
+    <Workspace>
       {/* ------------------------------------------------ header */}
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[#1a2740] pb-6">
-        <div>
-          <h1 className="text-4xl font-bold tracking-tight">
-            Traffic Management
-          </h1>
-          <p className="mt-2 text-base text-slate-400">
-            Track vehicles, speed, lane changes and plates on live camera
-            streams and video files.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Pill>
-            <span className={`h-2.5 w-2.5 rounded-full ${dot}`} />
-            {STATE_TEXT[state]}
-          </Pill>
-          <Pill>
-            <span
-              className={`h-2.5 w-2.5 rounded-full ${hubOk ? "bg-emerald-400" : "bg-amber-400"}`}
-            />
-            {hubOk ? "Live feed connected" : "Live feed reconnecting…"}
-          </Pill>
-        </div>
-      </header>
+      <PageHeader
+        icon={Car}
+        title="Traffic Management"
+        subtitle="Track vehicles, speed, lane changes and plates on live camera streams and video files."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Pill>
+              <span className={`h-2 w-2 rounded-full ${dot}`} />
+              {STATE_TEXT[state]}
+            </Pill>
+            <Pill>
+              <span
+                className={`h-2 w-2 rounded-full ${hubOk ? "bg-emerald-400" : "bg-amber-400"}`}
+              />
+              {hubOk ? "Live feed connected" : "Live feed reconnecting…"}
+            </Pill>
+          </div>
+        }
+      />
 
       {/* ------------------------------------------------ tabs */}
-      <div role="tablist" className="mt-6 flex flex-wrap gap-2">
+      <div
+        role="tablist"
+        className="mt-6 flex w-full max-w-2xl gap-1 rounded-xl border border-[#1e2a47] bg-[#0b1425] p-1"
+      >
         {TABS.map(([id, label, icon]) => (
           <button
             key={id}
             role="tab"
             aria-selected={tab === id}
             onClick={() => setTab(id)}
-            className={`flex items-center gap-2.5 rounded-lg border px-5 py-2.5 text-base font-medium transition-colors ${focus} ${
-              tab === id
-                ? "border-blue-600 bg-[#12315f] text-blue-300"
-                : "border-[#1a2740] bg-[#0c1424] text-slate-300 hover:border-slate-500 hover:text-white"
-            }`}
+            className={`${tabBtn(tab === id)} ${focus}`}
           >
-            <Icon d={ICONS[icon]} />
+            <Icon d={ICONS[icon]} className="h-4 w-4" />
             {label}
           </button>
         ))}
@@ -773,7 +783,7 @@ export default function TrafficManagementPage() {
           <div className="min-w-0 space-y-6">
             {/* source */}
             <section className={`${card} p-5`}>
-              <h2 className="mb-3 text-lg font-semibold">
+              <h2 className="mb-3 text-base font-semibold text-white">
                 {tab === "live"
                   ? "Camera stream"
                   : tab === "video"
@@ -789,7 +799,7 @@ export default function TrafficManagementPage() {
                     onKeyDown={(e) => e.key === "Enter" && !locked && begin()}
                     placeholder="rtsp://user:pass@ip:554/stream  or  0 for a local camera"
                     aria-label="Stream link"
-                    className={`${field} h-12 flex-1 text-base`}
+                    className={`${field} flex-1`}
                   />
                 )}
                 {tab === "video" && (
@@ -800,7 +810,7 @@ export default function TrafficManagementPage() {
                     aria-label="Choose video"
                     disabled={locked}
                     onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
-                    className={`${field} h-12 flex-1 py-2 text-base text-slate-300 file:mr-3 file:rounded-md file:border-0 file:bg-[#12315f] file:px-3 file:py-1.5 file:text-sm file:text-blue-300`}
+                    className={`${field} flex-1 py-1.5 text-slate-300 file:mr-3 file:rounded-md file:border-0 file:bg-blue-500/10 file:px-3 file:py-1 file:text-sm file:text-blue-300`}
                   />
                 )}
                 {tab === "url" && (
@@ -811,14 +821,14 @@ export default function TrafficManagementPage() {
                     onKeyDown={(e) => e.key === "Enter" && !locked && begin()}
                     placeholder="https://example.com/traffic-clip.mp4"
                     aria-label="Video link"
-                    className={`${field} h-12 flex-1 text-base`}
+                    className={`${field} flex-1`}
                   />
                 )}
                 <div className="flex gap-2">
                   <button
                     onClick={begin}
                     disabled={locked}
-                    className={`flex h-12 min-w-[130px] items-center justify-center gap-2 rounded-lg bg-blue-600 px-6 text-base font-semibold text-white transition-colors hover:bg-blue-500 disabled:opacity-60 ${focus}`}
+                    className={`flex h-10 min-w-[120px] items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-semibold text-white transition-colors hover:bg-blue-500 disabled:opacity-60 ${focus}`}
                   >
                     <Icon d={ICONS.play} className="h-4 w-4" />
                     {busy === "uploading"
@@ -832,7 +842,7 @@ export default function TrafficManagementPage() {
                   <button
                     onClick={stop}
                     disabled={!active || state === "stopping"}
-                    className={`flex h-12 items-center gap-2 rounded-lg border border-red-700 px-5 text-base font-semibold text-red-300 hover:bg-red-950 disabled:opacity-40 ${focus}`}
+                    className={`flex h-10 items-center gap-2 rounded-lg border border-red-500/40 px-4 text-sm font-semibold text-red-300 hover:bg-red-500/10 disabled:opacity-40 ${focus}`}
                   >
                     <Icon d={ICONS.stop} className="h-4 w-4" />
                     Stop
@@ -840,7 +850,7 @@ export default function TrafficManagementPage() {
                   <button
                     onClick={clearAll}
                     disabled={locked}
-                    className={`flex h-12 items-center gap-2 rounded-lg border border-[#263753] px-5 text-base font-semibold text-slate-200 hover:border-slate-500 disabled:opacity-40 ${focus}`}
+                    className={`flex h-10 items-center gap-2 rounded-lg border border-[#243252] px-4 text-sm font-semibold text-slate-200 hover:border-slate-500 disabled:opacity-40 ${focus}`}
                   >
                     <Icon d={ICONS.x} className="h-4 w-4" />
                     Clear
@@ -859,7 +869,7 @@ export default function TrafficManagementPage() {
               {error && (
                 <div
                   role="alert"
-                  className="mt-4 rounded-lg border border-red-800 bg-red-950/40 px-4 py-3 text-base text-red-300"
+                  className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300"
                 >
                   {error}
                 </div>
@@ -868,7 +878,7 @@ export default function TrafficManagementPage() {
 
             {/* viewer */}
             <section className={`${card} overflow-hidden`}>
-              <div className="relative aspect-video w-full bg-[#070d1a]">
+              <div className="relative aspect-video max-h-[620px] w-full bg-[#0b1425]">
                 {image ? (
                   <img
                     src={image}
@@ -882,22 +892,22 @@ export default function TrafficManagementPage() {
                     className="h-full w-full object-contain"
                   />
                 ) : (
-                  <div className="flex h-full items-center justify-center px-6 text-center text-base text-slate-500">
+                  <div className="flex h-full items-center justify-center px-6 text-center text-sm text-slate-500">
                     {state === "starting"
                       ? "Connecting to the stream…"
                       : idleText}
                   </div>
                 )}
                 {state === "running" && image && (
-                  <span className="absolute left-3 top-3 flex items-center gap-2 rounded-md bg-black/60 px-2.5 py-1 text-sm font-semibold">
+                  <span className="absolute left-3 top-3 flex items-center gap-2 rounded-md border border-white/10 bg-[#0b1425]/85 px-2.5 py-1 text-xs font-medium text-slate-100">
                     <span className="h-2 w-2 rounded-full bg-red-500" />
-                    {tab === "live" ? "LIVE" : "ANALYSING"}
+                    {tab === "live" ? "Live" : "Analysing"}
                   </span>
                 )}
               </div>
               {stats.progress != null && active && (
                 <div
-                  className="h-1.5 bg-[#16233b]"
+                  className="h-1 bg-[#16213a]"
                   role="progressbar"
                   aria-valuenow={Math.round(stats.progress * 100)}
                   aria-valuemin={0}
@@ -911,10 +921,10 @@ export default function TrafficManagementPage() {
               )}
               <div
                 role="status"
-                className="flex flex-wrap items-center gap-x-6 gap-y-1 px-5 py-3.5 text-base text-slate-300"
+                className="flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-[#1e2a47] px-5 py-3 text-sm text-slate-300"
               >
                 <span className="flex items-center gap-2 font-medium">
-                  <span className={`h-2.5 w-2.5 rounded-full ${dot}`} />
+                  <span className={`h-2 w-2 rounded-full ${dot}`} />
                   {STATE_TEXT[state]}
                 </span>
                 <span className="text-slate-400">
@@ -957,14 +967,16 @@ export default function TrafficManagementPage() {
             <div className="grid gap-6 2xl:grid-cols-2">
               <section className={`${card} p-5`}>
                 <div className="mb-4 flex items-baseline justify-between">
-                  <h2 className="text-lg font-semibold">Violations log</h2>
+                  <h2 className="text-base font-semibold text-white">
+                    Violations log
+                  </h2>
                   <span className="text-sm text-slate-400">
                     {events.length} events
                   </span>
                 </div>
                 <div className="flex max-h-[520px] min-h-56 flex-col gap-3 overflow-y-auto">
                   {events.length === 0 ? (
-                    <p className="m-auto py-12 text-center text-base text-slate-500">
+                    <p className="m-auto py-12 text-center text-sm text-slate-500">
                       No violations yet. They appear here as they happen.
                     </p>
                   ) : (
@@ -983,26 +995,28 @@ export default function TrafficManagementPage() {
 
               <section className={`${card} p-5`}>
                 <div className="mb-4 flex items-baseline justify-between">
-                  <h2 className="text-lg font-semibold">Objects detected</h2>
+                  <h2 className="text-base font-semibold text-white">
+                    Objects detected
+                  </h2>
                   <span className="text-sm text-slate-400">
                     {seen.length} shown
                   </span>
                 </div>
-                <div className="max-h-[520px] min-h-56 overflow-auto rounded-lg border border-[#16233b]">
-                  <div className="sticky top-0 grid grid-cols-[1.8fr_1fr_1fr] border-b border-[#16233b] bg-[#0c1424] px-4 py-3 text-sm font-semibold text-slate-400">
+                <div className="max-h-[520px] min-h-56 overflow-auto rounded-lg border border-[#1e2a47]">
+                  <div className="sticky top-0 grid grid-cols-[1.8fr_1fr_1fr] border-b border-[#1e2a47] bg-[#0f172b] px-4 py-3 text-sm font-medium text-slate-400">
                     <span>Object</span>
                     <span>First seen</span>
                     <span>Last seen</span>
                   </div>
                   {seen.length === 0 ? (
-                    <div className="p-10 text-center text-base text-slate-500">
+                    <div className="p-10 text-center text-sm text-slate-500">
                       No objects detected.
                     </div>
                   ) : (
                     seen.map((o) => (
                       <div
                         key={o.id}
-                        className="grid grid-cols-[1.8fr_1fr_1fr] border-b border-[#16233b] px-4 py-3 text-sm last:border-b-0"
+                        className="grid grid-cols-[1.8fr_1fr_1fr] border-b border-[#1e2a47] px-4 py-3 text-sm transition-colors last:border-b-0 hover:bg-white/[0.03]"
                       >
                         <span className="min-w-0 truncate">
                           Vehicle #{o.id}
@@ -1030,11 +1044,11 @@ export default function TrafficManagementPage() {
           </div>
 
           {/* ============================================ settings panel */}
-          <aside className={`${card} space-y-7 p-5 xl:sticky xl:top-4`}>
+          <aside className={`${card} space-y-6 p-5 xl:sticky xl:top-4`}>
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold">Settings</h2>
+              <h2 className="text-base font-semibold text-white">Settings</h2>
               {locked && (
-                <span className="text-sm text-amber-300">
+                <span className="text-xs text-amber-300">
                   Locked while running
                 </span>
               )}
@@ -1055,8 +1069,8 @@ export default function TrafficManagementPage() {
                     onClick={() => setMode(id)}
                     className={`flex w-full items-start gap-3 rounded-lg border px-4 py-3 text-left transition-colors disabled:opacity-60 ${focus} ${
                       mode === id
-                        ? "border-blue-600 bg-[#0f2447]"
-                        : "border-[#1d2c47] bg-[#0a1324] hover:border-slate-500"
+                        ? "border-blue-500/40 bg-blue-500/10"
+                        : "border-[#1e2a47] bg-[#0b1425] hover:border-slate-500"
                     }`}
                   >
                     <span
@@ -1069,10 +1083,10 @@ export default function TrafficManagementPage() {
                       )}
                     </span>
                     <span>
-                      <span className="block text-base font-medium text-slate-100">
+                      <span className="block text-sm font-medium text-slate-100">
                         {title}
                       </span>
-                      <span className="block text-sm text-slate-400">
+                      <span className="block text-xs text-slate-400">
                         {hint}
                       </span>
                     </span>
@@ -1107,7 +1121,7 @@ export default function TrafficManagementPage() {
               <button
                 onClick={loadCalibs}
                 disabled={locked}
-                className={`flex h-10 items-center gap-2 rounded-lg border border-[#263753] px-4 text-sm text-slate-200 hover:border-slate-500 disabled:opacity-60 ${focus}`}
+                className={`flex h-9 items-center gap-2 rounded-lg border border-[#243252] px-3 text-sm text-slate-200 hover:border-slate-500 disabled:opacity-60 ${focus}`}
               >
                 <Icon d={ICONS.refresh} className="h-4 w-4" />
                 Rescan files
@@ -1138,7 +1152,7 @@ export default function TrafficManagementPage() {
                 disabled={locked}
               />
               <label className="block">
-                <span className="mb-1.5 block text-base text-slate-300">
+                <span className="mb-1.5 block text-sm text-slate-300">
                   Plate format
                 </span>
                 <input
@@ -1209,7 +1223,7 @@ export default function TrafficManagementPage() {
           {recError && (
             <div
               role="alert"
-              className="mb-5 rounded-lg border border-red-800 bg-red-950/40 px-4 py-3 text-base text-red-300"
+              className="mb-5 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300"
             >
               {recError}
             </div>
@@ -1219,11 +1233,13 @@ export default function TrafficManagementPage() {
             <section
               className={`${card} flex flex-col items-center gap-3 px-6 py-20 text-center`}
             >
-              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[#12315f] text-blue-300">
-                <Icon d={ICONS.film} className="h-8 w-8" />
+              <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-[#16213a] text-slate-300">
+                <Icon d={ICONS.film} className="h-6 w-6" />
               </span>
-              <h2 className="text-xl font-semibold">No recordings yet</h2>
-              <p className="max-w-md text-base text-slate-400">
+              <h2 className="text-base font-semibold text-white">
+                No recordings yet
+              </h2>
+              <p className="max-w-md text-sm text-slate-400">
                 Turn on “Save result video” in the settings panel, then run an
                 analysis. Your recording will appear here.
               </p>
@@ -1233,59 +1249,59 @@ export default function TrafficManagementPage() {
               {/* ---------- list */}
               <section className={`${card} p-4`}>
                 <div className="mb-3 flex items-center justify-between px-1">
-                  <h2 className="text-lg font-semibold">
+                  <h2 className="text-base font-semibold text-white">
                     Recordings{" "}
-                    <span className="text-base font-normal text-slate-400">
+                    <span className="text-sm font-normal text-slate-400">
                       ({recs.length})
                     </span>
                   </h2>
                   <button
                     onClick={loadRecs}
                     aria-label="Refresh list"
-                    className={`rounded-lg p-2 text-slate-300 hover:bg-[#16233b] ${focus}`}
+                    className={`rounded-lg p-2 text-slate-300 hover:bg-white/[0.04] ${focus}`}
                   >
-                    <Icon d={ICONS.refresh} className="h-5 w-5" />
+                    <Icon d={ICONS.refresh} className="h-4 w-4" />
                   </button>
                 </div>
                 <ul className="max-h-[640px] space-y-2 overflow-y-auto pr-1">
                   {recs.map((r) => {
                     const st = REC_STATUS[r.status] ?? {
                       text: r.status,
-                      cls: "bg-slate-800 text-slate-300",
+                      cls: "border border-slate-500/30 bg-slate-500/10 text-slate-300",
                     };
                     const active = current?.fileName === r.fileName;
                     return (
                       <li key={r.fileName}>
                         <div
-                          className={`flex items-center gap-1 rounded-xl border pr-2 transition-colors ${
+                          className={`flex items-center gap-1 rounded-lg border pr-2 transition-colors ${
                             active
-                              ? "border-blue-600 bg-[#0f2447]"
-                              : "border-[#1a2740] bg-[#0a1324] hover:border-slate-500"
+                              ? "border-blue-500/40 bg-blue-500/10"
+                              : "border-[#1e2a47] bg-[#0b1425] hover:border-slate-500"
                           }`}
                         >
                           <button
                             onClick={() => setSelected(r.fileName)}
                             aria-pressed={active}
-                            className={`flex min-w-0 flex-1 items-center gap-3 rounded-xl p-3 text-left ${focus}`}
+                            className={`flex min-w-0 flex-1 items-center gap-3 rounded-lg p-3 text-left ${focus}`}
                           >
-                            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[#12315f] text-blue-300">
+                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#16213a] text-slate-300">
                               <Icon d={ICONS.film} />
                             </span>
                             <span className="min-w-0">
-                              <span className="block truncate text-base font-semibold">
+                              <span className="block truncate text-sm font-semibold text-slate-100">
                                 {fmtDate(r.createdAt)}
                               </span>
-                              <span className="mt-0.5 flex items-center gap-2 text-sm text-slate-400">
+                              <span className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-400">
                                 {fmtMb(r.sizeBytes)}
                                 <span
-                                  className={`rounded-md px-2 py-0.5 text-sm font-medium ${st.cls}`}
+                                  className={`rounded-md px-2 py-0.5 text-xs font-medium ${st.cls}`}
                                 >
                                   {st.text}
                                 </span>
                                 {(r.status === "ready" ||
                                   r.status === "ready-no-h264") &&
                                   !r.canRerender && (
-                                    <span className="rounded-md bg-slate-800 px-2 py-0.5 text-sm text-slate-300">
+                                    <span className="rounded-md border border-slate-500/30 bg-slate-500/10 px-2 py-0.5 text-xs text-slate-300">
                                       Original only
                                     </span>
                                   )}
@@ -1298,7 +1314,7 @@ export default function TrafficManagementPage() {
                                 onClick={() => removeRec(r.fileName)}
                                 disabled={renderBusy === r.fileName}
                                 aria-label={`Delete recording from ${fmtDate(r.createdAt)}`}
-                                className={`rounded-lg p-2.5 text-red-400 hover:bg-red-950 disabled:opacity-50 ${focus}`}
+                                className={`rounded-lg p-2.5 text-red-400 hover:bg-red-500/10 disabled:opacity-50 ${focus}`}
                               >
                                 <Icon d={ICONS.trash} />
                               </button>
@@ -1317,7 +1333,7 @@ export default function TrafficManagementPage() {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-5">
                     <div className="min-w-0">
-                      <h2 className="truncate text-lg font-semibold">
+                      <h2 className="truncate text-base font-semibold text-white">
                         {fmtDate(current.createdAt)}
                       </h2>
                       <p className="truncate text-sm text-slate-400">
@@ -1325,13 +1341,13 @@ export default function TrafficManagementPage() {
                       </p>
                     </div>
                     {shown && (
-                      <span className="rounded-md bg-[#12315f] px-3 py-1 text-sm text-blue-200">
+                      <span className="rounded-md border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-xs text-blue-200">
                         {shown.note}
                       </span>
                     )}
                   </div>
 
-                  <div className="mx-5 mt-4 aspect-video overflow-hidden rounded-lg bg-[#070d1a]">
+                  <div className="mx-5 mt-4 aspect-video max-h-[560px] overflow-hidden rounded-lg border border-[#1e2a47] bg-[#0b1425]">
                     {shown ? (
                       <video
                         key={shown.src}
@@ -1342,10 +1358,10 @@ export default function TrafficManagementPage() {
                         className="h-full w-full object-contain"
                       />
                     ) : (
-                      <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-base text-slate-500">
+                      <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-sm text-slate-500">
                         <Icon
                           d={ICONS.play}
-                          className="h-10 w-10 text-slate-600"
+                          className="h-8 w-8 text-slate-600"
                         />
                         {currentBusy
                           ? "Preparing this version…"
@@ -1354,7 +1370,7 @@ export default function TrafficManagementPage() {
                     )}
                   </div>
                   {playError && shown && (
-                    <p className="mx-5 mt-3 rounded-lg bg-amber-950/40 px-4 py-3 text-sm text-amber-300">
+                    <p className="mx-5 mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-300">
                       This browser can&apos;t play this video. It was saved
                       without ffmpeg, so install ffmpeg and record again, or
                       download it and open it in VLC.
@@ -1363,7 +1379,7 @@ export default function TrafficManagementPage() {
 
                   {currentDone && current.canRerender ? (
                     <div className="px-5 pt-5">
-                      <h3 className="mb-3 text-base font-semibold">
+                      <h3 className="mb-3 text-sm font-semibold text-white">
                         What to show in this video
                       </h3>
                       <div className="grid gap-2.5 sm:grid-cols-2">
@@ -1425,7 +1441,7 @@ export default function TrafficManagementPage() {
                     <button
                       onClick={() => openVariant(current, "play")}
                       disabled={!currentDone || !!renderBusy}
-                      className={`flex h-12 min-w-[150px] items-center justify-center gap-2 rounded-lg bg-blue-600 px-6 text-base font-semibold text-white hover:bg-blue-500 disabled:opacity-50 ${focus}`}
+                      className={`flex h-10 min-w-[130px] items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50 ${focus}`}
                     >
                       <Icon d={ICONS.play} className="h-4 w-4" />
                       {currentBusy ? "Preparing…" : "Play"}
@@ -1433,9 +1449,9 @@ export default function TrafficManagementPage() {
                     <button
                       onClick={() => openVariant(current, "download")}
                       disabled={!currentDone || !!renderBusy}
-                      className={`flex h-12 items-center justify-center gap-2 rounded-lg border border-[#263753] px-6 text-base font-semibold text-slate-100 hover:border-slate-500 disabled:opacity-50 ${focus}`}
+                      className={`flex h-10 items-center justify-center gap-2 rounded-lg border border-[#243252] px-5 text-sm font-semibold text-slate-100 hover:border-slate-500 disabled:opacity-50 ${focus}`}
                     >
-                      <Icon d={ICONS.download} className="h-5 w-5" />
+                      <Icon d={ICONS.download} className="h-4 w-4" />
                       Download
                     </button>
                     {!currentDone && (
@@ -1450,7 +1466,7 @@ export default function TrafficManagementPage() {
           )}
         </div>
       )}
-    </div>
+    </Workspace>
   );
 }
 
@@ -1475,7 +1491,7 @@ function Icon({ d, className = "h-5 w-5" }: { d: string; className?: string }) {
 
 function Pill({ children }: { children: React.ReactNode }) {
   return (
-    <span className="flex items-center gap-2 rounded-full border border-[#1a2740] bg-[#0c1424] px-4 py-1.5 text-sm text-slate-200">
+    <span className="inline-flex items-center gap-2 rounded-md border border-[#1e2a47] bg-[#0f172b] px-3 py-1 text-xs text-slate-200">
       {children}
     </span>
   );
@@ -1493,10 +1509,8 @@ function PanelSection({
   return (
     <section className="space-y-3">
       <div>
-        <h3 className="text-base font-semibold uppercase tracking-wider text-slate-400">
-          {title}
-        </h3>
-        {hint && <p className="mt-1 text-base text-slate-500">{hint}</p>}
+        <h3 className="text-sm font-medium text-slate-300">{title}</h3>
+        {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
       </div>
       {children}
     </section>
@@ -1521,15 +1535,15 @@ function Toggle({
       aria-checked={checked}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`flex w-full items-center justify-between gap-3 rounded-lg border px-4 py-3 text-left transition-colors disabled:opacity-60 ${focus} ${
+      className={`flex w-full items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-left transition-colors disabled:opacity-60 ${focus} ${
         checked
-          ? "border-blue-600 bg-[#0f2447]"
-          : "border-[#1d2c47] bg-[#0a1324] hover:border-slate-500"
+          ? "border-blue-500/40 bg-blue-500/10"
+          : "border-[#1e2a47] bg-[#0b1425] hover:border-slate-500"
       }`}
     >
-      <span className="text-base text-slate-100">{label}</span>
+      <span className="text-sm text-slate-100">{label}</span>
       <span
-        className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${checked ? "bg-blue-600" : "bg-[#263753]"}`}
+        className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${checked ? "bg-blue-600" : "bg-[#243252]"}`}
       >
         <span
           className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${checked ? "left-[18px]" : "left-0.5"}`}
@@ -1560,9 +1574,9 @@ function Slider({
 }) {
   return (
     <label className="block">
-      <span className="mb-2 flex items-center justify-between text-base text-slate-300">
+      <span className="mb-2 flex items-center justify-between text-sm text-slate-300">
         {label}
-        <b className="text-base text-slate-100">{value}</b>
+        <b className="text-sm text-slate-100">{value}</b>
       </span>
       <input
         type="range"
@@ -1601,7 +1615,7 @@ function CalibPicker({
         <span className="mb-1.5 flex items-center gap-2 text-sm text-slate-300">
           {label}
           {!value && (
-            <span className="rounded bg-amber-900/40 px-2 py-0.5 text-sm text-amber-300">
+            <span className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-300">
               required
             </span>
           )}
@@ -1621,7 +1635,7 @@ function CalibPicker({
         </select>
       </label>
       {files.length === 0 && (
-        <p className="mt-1.5 text-sm text-amber-300">
+        <p className="mt-1.5 text-xs text-amber-300">
           No .json files found{folder ? ` in ${folder}` : ""}. Add them there
           and press Rescan files, or upload one below.
         </p>
@@ -1659,10 +1673,10 @@ function Stat({
   return (
     <div className={`${card} px-5 py-4`}>
       <span className="block text-sm text-slate-400">{label}</span>
-      <strong className="mt-1 block text-3xl font-semibold">
+      <strong className="mt-1 block text-2xl font-semibold text-white">
         {value}
         {unit && value !== "--" && (
-          <span className="ml-1.5 text-base font-normal text-slate-400">
+          <span className="ml-1.5 text-sm font-normal text-slate-400">
             {unit}
           </span>
         )}
@@ -1674,7 +1688,7 @@ function Stat({
 function ViolationCard({ e, plate }: { e: LiveEvent; plate?: string }) {
   const speeding = e.kind === "speed";
   return (
-    <div className="flex items-center gap-4 rounded-lg border border-[#16233b] bg-[#0a1324] p-3">
+    <div className="flex items-center gap-4 rounded-lg border border-[#1e2a47] bg-[#0b1425] p-3 transition-colors hover:border-blue-500/40">
       {e.thumbBase64 ? (
         <img
           src={`data:image/jpeg;base64,${e.thumbBase64}`}
@@ -1682,33 +1696,33 @@ function ViolationCard({ e, plate }: { e: LiveEvent; plate?: string }) {
           className="h-16 w-24 shrink-0 rounded-md object-cover"
         />
       ) : (
-        <div className="h-16 w-24 shrink-0 rounded-md bg-[#16233b]" />
+        <div className="h-16 w-24 shrink-0 rounded-md bg-[#16213a]" />
       )}
       <div className="min-w-0 flex-1">
         <span
-          className={`rounded px-2 py-0.5 text-sm font-bold tracking-wide ${
+          className={`inline-flex rounded-md border px-2 py-0.5 text-xs font-medium ${
             speeding
-              ? "bg-red-900/50 text-red-300"
-              : "bg-amber-900/40 text-amber-300"
+              ? "border-red-500/30 bg-red-500/10 text-red-300"
+              : "border-amber-500/30 bg-amber-500/10 text-amber-300"
           }`}
         >
-          {speeding ? "OVERSPEED" : "LANE CHANGE"}
+          {speeding ? "Overspeed" : "Lane change"}
         </span>
-        <div className="mt-1.5 truncate text-base font-semibold text-slate-100">
+        <div className="mt-1.5 truncate text-sm font-semibold text-slate-100">
           {e.detail}
         </div>
-        <div className="truncate text-sm text-slate-500">
+        <div className="truncate text-xs text-slate-500">
           {e.id} · track #{e.trackId} · t={e.ts.toFixed(1)}s
         </div>
       </div>
       <span
-        className={`shrink-0 rounded-md border px-3 py-1.5 text-sm font-semibold ${
+        className={`shrink-0 rounded-md border px-3 py-1.5 text-xs font-medium ${
           plate
-            ? "border-blue-700 text-blue-300"
-            : "border-[#263753] text-slate-500"
+            ? "border-blue-500/40 text-blue-300"
+            : "border-[#243252] text-slate-500"
         }`}
       >
-        {plate || "NO PLATE"}
+        {plate || "No plate"}
       </span>
     </div>
   );
