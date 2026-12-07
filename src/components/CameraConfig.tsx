@@ -4,7 +4,25 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { MODELS, ModelId, useEnabledModels } from "../lib/models";
 import { Camera, CAMERAS_KEY, withLogin } from "../lib/cameras";
+import {
+  DEFAULT_TRAFFIC,
+  MODE_HELP,
+  MODE_LABEL,
+  PLATE_FORMATS,
+  TRAFFIC_BACKEND_ID,
+  TrafficMode,
+  TrafficSettings,
+  needsLane,
+  needsSpeed,
+  validateTraffic,
+  findTrafficId,
+} from "../lib/traffic";
 import MultiLiveStream from "./MultiLiveStream";
+
+const API = process.env.NEXT_PUBLIC_API_URL;
+
+// Traffic Management's id in MODELS (found by name, so the panel opens whatever the id is)
+const TRAFFIC_ID = findTrafficId(MODELS);
 
 type TestResult = {
   ok: boolean;
@@ -24,16 +42,16 @@ function CardVideo({
   paused: boolean;
   fallback: React.ReactNode;
 }) {
-  const [failed, setFailed] = useState(false);
-
-  // retry whenever the camera is re-tested or edited
-  useEffect(() => {
-    setFailed(false);
-  }, [camera.checkedAt, camera.url]);
+  // A failure belongs to one version of the camera (its URL and last test). When the camera is
+  // edited or re-tested the key changes, so the failure no longer matches and the stream is retried
+  // without any effect or reset.
+  const key = `${camera.url}|${camera.checkedAt ?? ""}`;
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  const failed = failedKey === key;
 
   if (paused || failed) return <>{fallback}</>;
 
-  const src = `${process.env.NEXT_PUBLIC_API_URL}/api/FaceRecognition/stream/mjpeg?url=${encodeURIComponent(withLogin(camera))}`;
+  const src = `${API}/api/FaceRecognition/stream/mjpeg?url=${encodeURIComponent(withLogin(camera))}`;
 
   return (
     // eslint-disable-next-line @next/next/no-img-element
@@ -41,7 +59,7 @@ function CardVideo({
       src={src}
       alt={camera.name}
       className="h-full w-full object-cover"
-      onError={() => setFailed(true)}
+      onError={() => setFailedKey(key)}
     />
   );
 }
@@ -54,7 +72,7 @@ const STORAGE_KEY = CAMERAS_KEY;
 // force = false for automatic checks (they respect the backend's pause).
 async function testStream(url: string, force = true): Promise<TestResult> {
   try {
-    const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/Cameras/test`, {
+    const response = await fetch(`${API}/api/Cameras/test`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ url, force }),
@@ -68,6 +86,272 @@ async function testStream(url: string, force = true): Promise<TestResult> {
 
 const inputClass =
   "mt-1.5 w-full rounded-md border border-slate-700 bg-[#18253a] px-3 py-2.5 text-xs text-white outline-none focus:border-blue-500";
+
+const sectionLabel = "mt-4 text-[10px] font-semibold uppercase tracking-wider text-slate-500";
+
+// ---------------------------------------------------------------
+// Calibration picker: dropdown of saved files + upload of a new .json
+// ---------------------------------------------------------------
+function CalibrationPicker({
+  label,
+  kind,
+  value,
+  required,
+  onChange,
+}: {
+  label: string;
+  kind: "lane" | "speed";
+  value: string;
+  required: boolean;
+  onChange: (name: string) => void;
+}) {
+  const [files, setFiles] = useState<string[]>([]);
+  const [msg, setMsg] = useState("");
+  const [uploading, setUploading] = useState(false);
+
+  const [folder, setFolder] = useState(""); // where uploads are saved on the server
+  const [serverDown, setServerDown] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0); // bump to scan the server's folders again (Rescan, upload)
+  const [scannedKey, setScannedKey] = useState(-1); // the reloadKey of the last finished scan
+  const scanning = scannedKey !== reloadKey;
+
+  useEffect(() => {
+    let alive = true;
+    fetch(`${API}/api/TrafficCalibration?kind=${kind}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((data: { folder: string; files: string[] }) => {
+        if (!alive) return;
+        setFiles(data.files);
+        setFolder(data.folder);
+        setServerDown(false);
+        setScannedKey(reloadKey);
+      })
+      .catch(() => {
+        if (!alive) return;
+        setServerDown(true);
+        setScannedKey(reloadKey);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [kind, reloadKey]);
+
+  const upload = async (file: File | undefined, input: HTMLInputElement) => {
+    if (!file) return;
+    setMsg("");
+    if (!file.name.toLowerCase().endsWith(".json")) {
+      setMsg("Only .json files are allowed.");
+      input.value = "";
+      return;
+    }
+    setUploading(true);
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const r = await fetch(`${API}/api/TrafficCalibration/${kind}`, { method: "POST", body });
+      if (!r.ok) {
+        setMsg((await r.text()) || "Upload failed.");
+      } else {
+        const { name } = await r.json();
+        setReloadKey((k) => k + 1);
+        onChange(name);
+      }
+    } catch {
+      setMsg("Could not reach the server.");
+    }
+    setUploading(false);
+    input.value = "";
+  };
+
+  // keep a saved value visible even if the server list does not contain it
+  const options = value && !files.includes(value) ? [value, ...files] : files;
+
+  return (
+    <div className="mt-3">
+      <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-300">
+        {label}
+        {required && (
+          <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-300">
+            required for this mode
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={() => setReloadKey((k) => k + 1)}
+          disabled={scanning}
+          className="ml-auto rounded-md border border-slate-600 px-2 py-0.5 text-[10px] font-medium text-slate-300 hover:border-slate-400 disabled:opacity-50"
+        >
+          {scanning ? "Scanning…" : "⟳ Rescan"}
+        </button>
+      </div>
+      <select className={inputClass} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Select a calibration file…</option>
+        {options.map((f) => (
+          <option key={f} value={f}>
+            {f}
+          </option>
+        ))}
+      </select>
+      {!scanning &&
+        (serverDown ? (
+          <p className="mt-1 text-[11px] text-red-400">Cannot reach the server to list the files.</p>
+        ) : files.length === 0 ? (
+          <p className="mt-1 text-[11px] text-amber-400">
+            No .json files found. Copy your {kind} calibration files into <span className="font-mono">{folder}</span> (or set
+            Traffic:CalibrationFolder in appsettings.json), then press Rescan.
+          </p>
+        ) : (
+          <p className="mt-1 text-[11px] text-slate-500">{files.length} file(s) found</p>
+        ))}
+      <p className="mt-2 text-[11px] text-slate-400">Or upload a {kind} calibration file (.json)</p>
+      <input
+        type="file"
+        accept=".json,application/json"
+        disabled={uploading}
+        onChange={(e) => void upload(e.target.files?.[0], e.target)}
+        className="mt-1 w-full rounded-md border border-slate-700 bg-[#18253a] px-2 py-1.5 text-xs text-slate-300 file:mr-3 file:rounded file:border file:border-slate-600 file:bg-slate-700/40 file:px-2 file:py-1 file:text-xs file:text-slate-200"
+      />
+      {uploading && <p className="mt-1 text-[11px] text-slate-400">Uploading…</p>}
+      {msg && <p className="mt-1 text-[11px] text-red-400">{msg}</p>}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------
+// Traffic Management settings panel
+// ---------------------------------------------------------------
+function TrafficPanel({
+  value,
+  onChange,
+}: {
+  value: TrafficSettings;
+  onChange: (next: TrafficSettings) => void;
+}) {
+  const set = <K extends keyof TrafficSettings>(key: K, v: TrafficSettings[K]) => onChange({ ...value, [key]: v });
+
+  // plate formats = the OCR profiles the server knows about
+  const [profiles, setProfiles] = useState<string[]>([]);
+  useEffect(() => {
+    let alive = true;
+    fetch(`${API}/api/TrafficCalibration/plate-profiles`)
+      .then((r) => (r.ok ? r.json() : []))
+      .then((list: string[]) => alive && setProfiles(list))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const plateOptions = Array.from(new Set([...PLATE_FORMATS, ...profiles, value.plateFormat]));
+
+  const modes: TrafficMode[] = ["lane", "speed", "full"];
+  const displayFlags: { key: "hideLaneColors" | "hideSpeedZone" | "hideOutsideLanes" | "hidePlates"; label: string }[] = [
+    { key: "hideLaneColors", label: "Hide lane colors" },
+    { key: "hideSpeedZone", label: "Hide speed zone" },
+    { key: "hideOutsideLanes", label: "Hide vehicles outside lanes" },
+    { key: "hidePlates", label: "Hide plates" },
+  ];
+
+  return (
+    <div className="mt-5 rounded-lg border border-slate-800 bg-[#101b2e] p-4">
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-bold text-white">Traffic Management</h3>
+        <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+          ANPR INTEGRATED
+        </span>
+      </div>
+      <p className="mt-1 text-[11px] text-slate-400">
+        Choose what to detect and pick or upload the calibration files you already created for this camera.
+      </p>
+
+      <p className={sectionLabel}>Detection mode</p>
+      <div className="mt-2 space-y-2">
+        {modes.map((m) => (
+          <label key={m} className="flex cursor-pointer items-center gap-2 text-xs text-slate-200">
+            <input
+              type="radio"
+              name="traffic-mode"
+              checked={value.mode === m}
+              onChange={() => set("mode", m)}
+              className="accent-blue-500"
+            />
+            {MODE_LABEL[m]}
+          </label>
+        ))}
+      </div>
+      <p className="mt-3 rounded-md border border-slate-800 bg-[#0b1425] p-3 text-[11px] text-slate-400">
+        {MODE_HELP[value.mode]}
+      </p>
+
+      <p className={sectionLabel}>Calibration</p>
+      <CalibrationPicker
+        label="Lane calibration"
+        kind="lane"
+        value={value.laneCalibration}
+        required={needsLane(value.mode)}
+        onChange={(n) => set("laneCalibration", n)}
+      />
+      <CalibrationPicker
+        label="Speed calibration"
+        kind="speed"
+        value={value.speedCalibration}
+        required={needsSpeed(value.mode)}
+        onChange={(n) => set("speedCalibration", n)}
+      />
+
+      <p className={sectionLabel}>Parameters</p>
+      <label className="mt-3 block text-[11px] font-semibold text-slate-300">
+        Speed limit (km/h): <span className="text-white">{value.speedLimit}</span>
+        <input
+          type="range"
+          min={10}
+          max={200}
+          step={5}
+          value={value.speedLimit}
+          onChange={(e) => set("speedLimit", Number(e.target.value))}
+          className="mt-1.5 w-full accent-blue-500"
+        />
+      </label>
+      <label className="mt-3 block text-[11px] font-semibold text-slate-300">
+        Vehicle detection confidence: <span className="text-white">{value.confidence.toFixed(2)}</span>
+        <input
+          type="range"
+          min={0.05}
+          max={0.95}
+          step={0.05}
+          value={value.confidence}
+          onChange={(e) => set("confidence", Number(e.target.value))}
+          className="mt-1.5 w-full accent-blue-500"
+        />
+      </label>
+      <label className="mt-3 block text-[11px] font-semibold text-slate-300">
+        Plate format
+        <select className={inputClass} value={value.plateFormat} onChange={(e) => set("plateFormat", e.target.value)}>
+          {plateOptions.map((f) => (
+            <option key={f} value={f}>
+              {f}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <p className={sectionLabel}>Display</p>
+      <div className="mt-2 space-y-2">
+        {displayFlags.map((d) => (
+          <label key={d.key} className="flex cursor-pointer items-center gap-2 text-xs text-slate-200">
+            <input
+              type="checkbox"
+              checked={value[d.key]}
+              onChange={(e) => set(d.key, e.target.checked)}
+              className="accent-blue-500"
+            />
+            {d.label}
+          </label>
+        ))}
+      </div>
+      <p className="mt-2 text-[11px] text-slate-500">These apply when analysis runs.</p>
+    </div>
+  );
+}
 
 // ---------------------------------------------------------------
 // Add / edit form
@@ -102,8 +386,17 @@ function CameraForm({
   const set = <K extends keyof Camera>(key: K, value: Camera[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
 
-  const toggle = (id: ModelId) =>
-    set("modules", form.modules.includes(id) ? form.modules.filter((m) => m !== id) : [...form.modules, id]);
+  const toggle = (id: ModelId) => {
+    const on = form.modules.includes(id);
+    setForm((f) => ({
+      ...f,
+      modules: on ? f.modules.filter((m) => m !== id) : [...f.modules, id],
+      // first time Traffic is ticked: start from the defaults
+      traffic: id === TRAFFIC_ID && !on && !f.traffic ? { ...DEFAULT_TRAFFIC } : f.traffic,
+    }));
+  };
+
+  const trafficOn = form.modules.includes(TRAFFIC_ID as ModelId);
 
   const validUrl = /^(rtsp|https?):\/\/\S+$/i.test(form.url.trim());
 
@@ -127,6 +420,13 @@ function CameraForm({
       setError("The stream URL must start with rtsp://, http:// or https://");
       return;
     }
+    if (trafficOn) {
+      const problem = validateTraffic(form.traffic ?? DEFAULT_TRAFFIC);
+      if (problem) {
+        setError(problem);
+        return;
+      }
+    }
 
     const camera: Camera = {
       ...form,
@@ -134,6 +434,8 @@ function CameraForm({
       name: form.name.trim(),
       location: form.location.trim(),
       url: form.url.trim(),
+      // settings are only kept while the module is ticked
+      traffic: trafficOn ? form.traffic ?? { ...DEFAULT_TRAFFIC } : undefined,
       // If it was just tested, keep that result as the card status
       ...(result
         ? {
@@ -232,6 +534,13 @@ function CameraForm({
             );
           })}
         </div>
+
+        {trafficOn && (
+          <TrafficPanel
+            value={form.traffic ?? DEFAULT_TRAFFIC}
+            onChange={(next) => set("traffic", next)}
+          />
+        )}
 
         <div className="mt-5 rounded-lg border border-slate-800 bg-[#101b2e] p-3">
           <div className="flex flex-wrap items-center gap-3">
@@ -411,10 +720,10 @@ export default function CameraConfig() {
     }
   }, [cameras, loaded]);
 
-  // Send the list to the backend monitor
+  // Send the list (including the Traffic settings) to the backend monitor
   useEffect(() => {
     if (!loaded) return;
-    fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/CameraMonitor/sync`, {
+    fetch(`${API}/api/CameraMonitor/sync`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(
@@ -423,7 +732,9 @@ export default function CameraConfig() {
           name: c.name,
           location: c.location,
           url: withLogin(c),
-          modules: c.modules,
+          // the server only knows the module as "traffic"
+          modules: c.modules.map((m) => (m === TRAFFIC_ID ? TRAFFIC_BACKEND_ID : m)),
+          traffic: c.modules.includes(TRAFFIC_ID as ModelId) ? c.traffic ?? DEFAULT_TRAFFIC : null,
         }))
       ),
     })
@@ -556,6 +867,7 @@ export default function CameraConfig() {
           {shown.map((c) => {
             const busy = testing.includes(c.id);
             const preview = previews[c.id];
+            const hasTraffic = c.modules.includes(TRAFFIC_ID as ModelId) && !!c.traffic;
             return (
               <div key={c.id} className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0f1a2f]">
                 <div className="relative flex aspect-video items-center justify-center bg-[#0a1324]">
@@ -624,11 +936,34 @@ export default function CameraConfig() {
                             owned ? "border-blue-500/50 bg-blue-500/10 text-blue-300" : "border-slate-700 text-slate-600 line-through"
                           }`}
                         >
-                          {m?.name.split(" ")[0] ?? id}
+                          {m?.name ?? id}
                         </span>
                       );
                     })}
                   </div>
+
+                  {hasTraffic && c.traffic && (
+                    <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                      Traffic: {MODE_LABEL[c.traffic.mode]}
+                      {(needsLane(c.traffic.mode) || needsSpeed(c.traffic.mode)) &&
+                        [
+                          needsLane(c.traffic.mode) ? c.traffic.laneCalibration : "",
+                          needsSpeed(c.traffic.mode) ? c.traffic.speedCalibration : "",
+                        ].some(Boolean) && (
+                          <>
+                            ·
+                            <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] text-emerald-300">
+                              {[
+                                needsLane(c.traffic.mode) ? c.traffic.laneCalibration : "",
+                                needsSpeed(c.traffic.mode) ? c.traffic.speedCalibration : "",
+                              ]
+                                .filter(Boolean)
+                                .join(" + ")}
+                            </span>
+                          </>
+                        )}
+                    </div>
+                  )}
 
                   <div className="mt-5 flex gap-3 border-t border-slate-800 pt-5">
                     <button

@@ -7,7 +7,7 @@ import type { Detection, VideoFrame } from "./faceApi";
 import { detectPhonesInStream } from "./phoneApi";
 import type { PhoneBox } from "./phoneApi";
 
-export type ModelId = "face" | "phone";
+export type ModelId = "face" | "phone"|"traffic";
 
 export type ModelDefinition = {
   id: ModelId;
@@ -91,6 +91,12 @@ export const MODELS: ModelDefinition[] = [
     name: "Phone Detection",
     description: "Phones, and whether held in hand",
     stream: async (url) => phoneBoxes((await detectPhonesInStream(url)).detections),
+  },
+  {
+    id: "traffic",
+    name: "Traffic Management",
+    description: "Lanes, speed tracking, and license plates",
+    stream: async () => [],
   },
 ];
 

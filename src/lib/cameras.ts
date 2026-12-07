@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import type { ModelId } from "./models";
+import {TrafficSettings} from "./traffic";
 
 export type Camera = {
+  traffic?: TrafficSettings;
   id: string;
   name: string;
   location: string;
