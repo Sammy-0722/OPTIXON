@@ -52,11 +52,11 @@ export type VideoFrame = {
   }[];
 };
 
-export type VideoSnapshot = {
-  timestamp: number;
-  confidence: number;
-  imageBase64: string;
-};
+// export type VideoSnapshot = {
+//   timestamp: number;
+//   confidence: number;
+//   imageBase64: string;
+// };
 
 export type VideoResponse = {
   message: string;

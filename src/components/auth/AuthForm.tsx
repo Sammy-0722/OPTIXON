@@ -5,6 +5,7 @@ import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Eye, EyeOff, Loader2, Lock, Mail, User } from "lucide-react";
 import { authenticate, oauthSignIn, requestPasswordReset, type AuthMode } from "@/lib/auth";
+import { getPostAuthRoute, resetSetup } from "@/lib/setup/storage";
 
 type View = AuthMode | "forgot";
 type Errors = { name?: string; email?: string; password?: string };
@@ -73,7 +74,12 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
         setResetSent(true);
       } else {
         await authenticate(isSignup ? "signup" : "login", { name: name.trim(), email: email.trim(), password });
-        router.push("/dashboard");
+      if (isSignup) {
+  resetSetup();
+  router.push("/setup");
+} else {
+  router.push(getPostAuthRoute());
+}
         return; // keep the spinner while navigating
       }
     } catch (err) {
@@ -82,17 +88,22 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
     setLoading(false);
   }
 
-  async function onOAuth(provider: "google" | "github") {
-    setFormError("");
-    setOauthLoading(provider);
-    try {
-      await oauthSignIn(provider);
-      router.push("/dashboard");
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : `Could not continue with ${provider}.`);
-      setOauthLoading(null);
+ async function onOAuth(provider: "google" | "github") {
+  setFormError("");
+  setOauthLoading(provider);
+  try {
+    await oauthSignIn(provider);
+    if (isSignup) {
+      resetSetup();
+      router.push("/setup");
+    } else {
+      router.push(getPostAuthRoute());
     }
+  } catch (err) {
+    setFormError(err instanceof Error ? err.message : `Could not continue with ${provider}.`);
+    setOauthLoading(null);
   }
+}
 
   const busy = loading || oauthLoading !== null;
 

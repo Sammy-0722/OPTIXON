@@ -1,0 +1,272 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useSetup } from "../SetupProvider";
+import { Banner, StepNav } from "../ui";
+import InfoPanel, { Code } from "../InfoPanel";
+import { errorMessage, listCameras, syncCameras, testCameraConnection } from "@/lib/setup/api";
+import { isStepDone } from "@/lib/setup/progress";
+import { modelName } from "@/lib/setup/types";
+import type { Camera, ModelId } from "@/lib/setup/types";
+import {
+  panelSm, cardTitle, labelCls, mutedCls, controlCls, checkRow, checkBox,
+  primaryBtn, ghostBtn, smallBtn, chip,
+} from "../stepStyles";
+
+export default function CamerasStep() {
+  const { state, sync } = useSetup();
+  const [cameras, setCameras] = useState<Camera[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false); // never sync a list that was not loaded from the backend
+  const [loadError, setLoadError] = useState("");
+
+  const [editId, setEditId] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [streamUrl, setStreamUrl] = useState("");
+  const [location, setLocation] = useState("");
+  const [models, setModels] = useState<ModelId[]>([]);
+  const [test, setTest] = useState<{ ok: boolean; message: string } | null>(null);
+  const [error, setError] = useState("");
+  const [banner, setBanner] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const purchased: ModelId[] = state.purchase?.models ?? [];
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError("");
+    try {
+      setCameras(await listCameras());
+      setLoaded(true);
+    } catch (e) {
+      setLoadError(errorMessage(e));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  function reset() {
+    setEditId(null);
+    setName("");
+    setStreamUrl("");
+    setLocation("");
+    setModels([]);
+    setTest(null);
+    setError("");
+  }
+
+  const toggle = (id: ModelId) =>
+    setModels((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
+
+  /** Send the full list, then reload from the backend and refresh setup progress. */
+  async function persist(next: Camera[]) {
+    const res = await syncCameras(next);
+    setCameras(await listCameras());
+    await sync(res);
+  }
+
+  async function runTest() {
+    setBanner("");
+    setError("");
+    setBusy(true);
+    setTest(await testCameraConnection(streamUrl));
+    setBusy(false);
+  }
+
+  async function submit() {
+    setBanner("");
+    if (!loaded) return setError("Cameras haven't loaded yet. Reload them before saving.");
+    if (!name.trim()) return setError("Enter a camera name.");
+    if (!streamUrl.trim()) return setError("Enter a stream URL.");
+    setError("");
+    setBusy(true);
+    try {
+      const t = await testCameraConnection(streamUrl);
+      if (!t.ok) {
+        setTest(t);
+        return setError(t.message);
+      }
+      setTest(null);
+      const entry: Camera = { id: editId ?? undefined, name: name.trim(), url: streamUrl.trim(), location: location.trim(), models };
+      const next = editId ? cameras.map((c) => (c.id === editId ? { ...c, ...entry } : c)) : [...cameras, entry];
+      await persist(next);
+      setBanner(editId ? "Camera updated." : "Camera added.");
+      reset();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function edit(id: string) {
+    const c = cameras.find((x) => x.id === id);
+    if (!c) return;
+    setEditId(c.id ?? null);
+    setName(c.name);
+    setStreamUrl(c.url);
+    setLocation(c.location);
+    setModels(c.models.filter((m) => purchased.includes(m)));
+    setBanner("");
+    setError("");
+    setTest(null);
+  }
+
+  async function remove(id: string) {
+    if (!loaded) return;
+    setBanner("");
+    setError("");
+    setBusy(true);
+    try {
+      await persist(cameras.filter((c) => c.id !== id));
+      if (editId === id) reset();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const clearBanner = () => { if (banner) setBanner(""); };
+
+  return (
+    <div className="space-y-6">
+      <div className="grid items-start gap-6 lg:grid-cols-12">
+        {/* Left: form + guidance */}
+        <div className="space-y-6 lg:col-span-7">
+          <section className={panelSm}>
+            <h2 className={cardTitle}>{editId ? "Edit camera" : "Add a camera"}</h2>
+
+            <div className="space-y-7">
+              <div>
+                <label htmlFor="cam-name" className={labelCls}>Camera name</label>
+                <input id="cam-name" className={controlCls} value={name}
+                  onChange={(e) => { setName(e.target.value); clearBanner(); }}
+                  placeholder="Front entrance" />
+              </div>
+
+              <div>
+                <label htmlFor="cam-url" className={labelCls}>Stream URL</label>
+                <input id="cam-url" className={controlCls} value={streamUrl}
+                  onChange={(e) => { setStreamUrl(e.target.value); clearBanner(); }}
+                  placeholder="rtsp://192.168.1.20:554/stream" />
+              </div>
+
+              <div>
+                <label htmlFor="cam-loc" className={labelCls}>Location</label>
+                <input id="cam-loc" className={controlCls} value={location}
+                  onChange={(e) => { setLocation(e.target.value); clearBanner(); }}
+                  placeholder="Ground floor lobby" />
+              </div>
+
+              <div>
+                <span className={labelCls}>Models</span>
+                {purchased.length === 0 ? (
+                  <p className={mutedCls}>No active models.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {purchased.map((id) => (
+                      <label key={id} className={checkRow}>
+                        <input type="checkbox" className={checkBox} checked={models.includes(id)} onChange={() => toggle(id)} />
+                        <span>{modelName(id)}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {test && <Banner tone={test.ok ? "ok" : "err"}>{test.message}</Banner>}
+              {error && <Banner tone="err">{error}</Banner>}
+              {banner && <Banner tone="ok">{banner}</Banner>}
+
+              <div className="flex flex-wrap items-center gap-3 border-t border-[#1e2a45] pt-6">
+                <button type="button" className={ghostBtn} onClick={runTest} disabled={busy || !streamUrl.trim()}>
+                  Test connection
+                </button>
+                <button type="button" className={primaryBtn} onClick={submit} disabled={busy || !loaded}>
+                  {busy ? "Working…" : editId ? "Save camera" : "Add camera"}
+                </button>
+                {editId && (
+                  <button type="button" className={ghostBtn} onClick={reset} disabled={busy}>Cancel</button>
+                )}
+              </div>
+            </div>
+          </section>
+
+          <InfoPanel
+            title="Adding a camera"
+            items={[
+              <><strong className="font-medium text-white">Name</strong> the camera after where it points, such as &ldquo;Front entrance&rdquo;, so it is easy to spot in alerts and lists.</>,
+              <><strong className="font-medium text-white">Stream URL</strong> is the camera&apos;s network address, for example <Code>rtsp://192.168.1.20:554/stream</Code> or an <Code>http://</Code> stream. Add a username and password in the URL if the camera requires one.</>,
+              <><strong className="font-medium text-white">Location</strong> is the physical place of the camera. It is optional and shown beside the camera in lists.</>,
+              <>Use <strong className="font-medium text-white">Test connection</strong> to check the URL before saving. Add camera runs the same check and won&apos;t save if it fails.</>,
+              <><strong className="font-medium text-white">Models</strong> lists only the models you have paid for. Tick the ones to run on this camera.</>,
+            ]}
+          />
+        </div>
+
+        {/* Right: list + guidance */}
+        <div className="space-y-6 lg:sticky lg:top-24 lg:col-span-5">
+          <section className={panelSm}>
+            <h2 className={cardTitle}>Cameras ({cameras.length})</h2>
+
+            {loading ? (
+              <p className={mutedCls}>Loading cameras…</p>
+            ) : loadError ? (
+              <div className="space-y-4">
+                <Banner tone="err">{loadError}</Banner>
+                <button type="button" className={smallBtn} onClick={load}>Retry</button>
+              </div>
+            ) : cameras.length === 0 ? (
+              <p className={mutedCls}>No cameras yet.</p>
+            ) : (
+              <div className="divide-y divide-[#1e2a45]">
+                {cameras.map((c) => (
+                  <div key={c.id ?? c.url} className="space-y-4 py-6 first:pt-0 last:pb-0">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="truncate text-xl font-semibold text-white">{c.name}</div>
+                        <div className="mt-1.5 truncate text-base text-slate-500">
+                          {c.location || "No location"} · {c.url}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <button type="button" className={smallBtn} disabled={busy || !c.id} onClick={() => c.id && edit(c.id)}>Edit</button>
+                        <button type="button" className={smallBtn} disabled={busy || !c.id} onClick={() => c.id && remove(c.id)}>Remove</button>
+                      </div>
+                    </div>
+                    {c.models.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {c.models.map((m) => (
+                          <span key={m} className={chip}>{modelName(m)}</span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <InfoPanel
+            title="Managing cameras"
+            items={[
+              <><strong className="font-medium text-white">Edit</strong> loads a camera into the form on the left. Change what you need, then choose Save camera.</>,
+              <><strong className="font-medium text-white">Remove</strong> deletes the camera from your setup straight away.</>,
+              <>Cameras are saved to your account as soon as you add, edit or remove one, and always reloaded from the server.</>,
+              <>At least one camera is required to continue.</>,
+            ]}
+          />
+        </div>
+      </div>
+
+      <StepNav
+        back="purchase"
+        next="people"
+        canContinue={isStepDone(state, "cameras")}
+        hint="Add at least one camera to continue."
+      />
+    </div>
+  );
+}

@@ -1,0 +1,220 @@
+import { isSetupPayload, normalizeSetup } from "./progress";
+import { modelId, stepSlug } from "./types";
+import type { BulkRow, Camera, Company, ModelId, Person, Plan, SetupState, StepSlug } from "./types";
+
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000").replace(/\/+$/, "");
+const WITH_CREDENTIALS = process.env.NEXT_PUBLIC_API_CREDENTIALS === "true";
+
+type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
+const str = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : String(v));
+
+export class ApiError extends Error {
+  missing: StepSlug[];
+  constructor(public status: number, message: string, public body: unknown) {
+    super(message);
+    const m = obj(body).missing;
+    this.missing = (Array.isArray(m) ? m : [])
+      .map((x: unknown) => stepSlug(typeof x === "object" ? obj(x).key ?? obj(x).step ?? obj(x).name : x))
+      .filter((x: StepSlug | null): x is StepSlug => x !== null);
+  }
+}
+
+export const errorMessage = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong. Please try again.");
+
+function messageFrom(data: unknown, status: number): string {
+  if (typeof data === "string" && data.trim() && data.length < 300) return data.trim();
+  const o = obj(data);
+
+  // ASP.NET validation / model-binding errors: { errors: { Emails: ["..."], "$.phoneAlertSeconds": ["..."] } }
+  const lines = Object.entries(obj(o.errors)).flatMap(([key, v]) => {
+    const field = key.replace(/^\$\.?/, "").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+    return (Array.isArray(v) ? v : [v]).map(str).filter(Boolean).map((m) => (field ? `${field}: ${m}` : m));
+  });
+  const direct = [o.message, o.error, o.detail].find((x) => typeof x === "string" && x) as string | undefined;
+  if (direct && lines.length) return `${direct} ${lines.join(" ")}`;
+  if (direct) return direct;
+  if (lines.length) return lines.join(" ");
+  if (typeof o.title === "string" && o.title) return o.title;
+
+  if (status === 401) return "Your session has expired. Please sign in again.";
+  if (status === 402) return "Payment is required to continue.";
+  if (status === 404) return "The requested item was not found.";
+  if (status >= 500) return "The server hit an error. Please try again.";
+  return `Request failed (${status}).`;
+}
+
+/** Single place to adapt auth. Bearer token from localStorage, or cookies via NEXT_PUBLIC_API_CREDENTIALS=true. */
+function authToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem("token") ?? window.localStorage.getItem("accessToken");
+  } catch {
+    return null;
+  }
+}
+
+async function request<T = unknown>(path: string, opts: { method?: string; json?: unknown; form?: FormData } = {}): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  const token = authToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  let body: BodyInit | undefined;
+  if (opts.form) body = opts.form;
+  else if (opts.json !== undefined) {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(opts.json);
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      method: opts.method ?? "GET",
+      headers,
+      body,
+      credentials: WITH_CREDENTIALS ? "include" : "omit",
+    });
+  } catch {
+    throw new ApiError(0, "Can't reach the server. Check your connection and try again.", null);
+  }
+
+  const text = await res.text();
+  let data: unknown = null;
+  if (text) {
+    try { data = JSON.parse(text); } catch { data = text; }
+  }
+  if (!res.ok) {
+    if (res.status === 401 && typeof window !== "undefined") window.location.assign("/login");
+    throw new ApiError(res.status, messageFrom(data, res.status), data);
+  }
+  return data as T;
+}
+
+/** Mutations may return the fresh setup payload. If they do we use it, otherwise the provider refetches. */
+const maybeSetup = (raw: unknown): SetupState | null => (isSetupPayload(raw) ? normalizeSetup(raw) : null);
+
+// ---------- Setup ----------
+export async function getSetup(): Promise<SetupState> {
+  return normalizeSetup(await request("/api/setup"));
+}
+
+export async function saveCompany(c: Company) {
+  return maybeSetup(await request("/api/setup/company", { method: "PUT", json: c }));
+}
+
+export async function savePurchase(input: { models: ModelId[]; plan: Plan }) {
+  return maybeSetup(await request("/api/setup/purchase", { method: "PUT", json: input }));
+}
+
+export async function payPurchase() {
+  return maybeSetup(await request("/api/setup/purchase/pay", { method: "POST" }));
+}
+
+/** Matches SetupController.SaveAlerts: { emails: string[], phoneAlertSeconds?: number, notifyOnUnknownFaces?: boolean } */
+export async function saveAlerts(input: { emails: string[]; phoneAlertSeconds?: number; notifyOnUnknownFaces?: boolean }) {
+  const payload: { emails: string[]; phoneAlertSeconds?: number; notifyOnUnknownFaces?: boolean } = {
+    emails: Array.from(new Set(input.emails.map((e) => String(e).trim()).filter(Boolean))),
+  };
+  if (typeof input.phoneAlertSeconds === "number" && Number.isFinite(input.phoneAlertSeconds)) {
+    payload.phoneAlertSeconds = Math.round(input.phoneAlertSeconds);
+  }
+  if (typeof input.notifyOnUnknownFaces === "boolean") payload.notifyOnUnknownFaces = input.notifyOnUnknownFaces;
+  return maybeSetup(await request("/api/setup/alerts", { method: "PUT", json: payload }));
+}
+
+/** Throws ApiError; on 400 `error.missing` lists the incomplete required steps. */
+export async function activateSetup() {
+  return maybeSetup(await request("/api/setup/activate", { method: "POST" }));
+}
+
+// ---------- Cameras ----------
+function toCamera(x: unknown): Camera {
+  const o = obj(x);
+  return {
+    id: o.id == null ? undefined : String(o.id),
+    name: str(o.name),
+    url: str(o.url ?? o.streamUrl ?? o.rtspUrl ?? o.streamURL),
+    location: str(o.location),
+    models: (Array.isArray(o.models) ? o.models : []).map(modelId).filter((m: ModelId | null): m is ModelId => m !== null),
+  };
+}
+
+export async function listCameras(): Promise<Camera[]> {
+  const raw = await request<unknown>("/api/Cameras");
+  const list = Array.isArray(raw) ? raw : Array.isArray(obj(raw).cameras) ? obj(raw).cameras : Array.isArray(obj(raw).items) ? obj(raw).items : [];
+  return list.map(toCamera);
+}
+
+export async function testCameraConnection(url: string): Promise<{ ok: boolean; message: string }> {
+  if (!url.trim()) return { ok: false, message: "Enter a stream URL." };
+  try {
+    const o = obj(await request("/api/Cameras/test", { method: "POST", json: { url: url.trim(), force: true } }));
+    const ok = Boolean(o.ok ?? o.success ?? o.connected ?? o.reachable ?? true);
+    return { ok, message: str(o.message) || (ok ? "Connection successful." : "Could not connect to this stream.") };
+  } catch (e) {
+    return { ok: false, message: errorMessage(e) };
+  }
+}
+
+/** Sends the FULL camera list. Callers must only pass a list that was loaded from the backend first. */
+export async function syncCameras(cameras: Camera[]) {
+  const payload = cameras.map((c) => ({
+    ...(c.id ? { id: c.id } : {}),
+    name: c.name,
+    url: c.url,
+    location: c.location,
+    models: c.models,
+  }));
+  return maybeSetup(await request("/api/CameraMonitor/sync", { method: "POST", json: payload }));
+}
+
+// ---------- People ----------
+export async function listPeople(): Promise<Person[]> {
+  const raw = await request<unknown>("/api/FaceRecognition/people");
+  const list = Array.isArray(raw) ? raw : Array.isArray(obj(raw).people) ? obj(raw).people : Array.isArray(obj(raw).items) ? obj(raw).items : [];
+  return list.map((x: unknown) => {
+    const o = obj(x);
+    const count = o.photoCount ?? o.imageCount ?? (Array.isArray(o.images) ? o.images.length : undefined);
+    return {
+      employeeId: str(o.employeeId ?? o.id),
+      name: str(o.name ?? o.fullName),
+      photoCount: count == null ? undefined : Number(count),
+    };
+  });
+}
+
+export async function removePerson(employeeId: string) {
+  await request(`/api/FaceRecognition/people/${encodeURIComponent(employeeId)}`, { method: "DELETE" });
+}
+
+export async function registerPerson(input: { employeeId: string; name: string; files: File[] }) {
+  const form = new FormData();
+  form.append("employeeId", input.employeeId);
+  form.append("name", input.name);
+  input.files.slice(0, 5).forEach((f) => form.append("images", f, f.name));
+  await request("/api/FaceRecognition/register", { method: "POST", form });
+}
+
+function rowTone(status: string): BulkRow["tone"] {
+  const s = status.toLowerCase();
+  if (/fail|error|invalid|reject/.test(s)) return "err";
+  if (/skip|warn|partial|duplicate|exist/.test(s)) return "warn";
+  return "ok";
+}
+
+export async function bulkUploadPeople(file: Blob, fileName = "people.zip"): Promise<BulkRow[]> {
+  const form = new FormData();
+  form.append("file", file, fileName);
+  const raw = obj(await request("/api/setup/people/bulk", { method: "POST", form }));
+  return (Array.isArray(raw.results) ? raw.results : []).map((x: unknown): BulkRow => {
+    const o = obj(x);
+    const status = str(o.status) || (o.success === false ? "failed" : "ok");
+    return {
+      employeeId: str(o.employeeId),
+      name: str(o.name ?? o.fullName),
+      status,
+      tone: rowTone(status),
+      warnings: (Array.isArray(o.warnings) ? o.warnings : []).map(str).filter(Boolean),
+      message: str(o.message ?? o.error) || undefined,
+    };
+  });
+}

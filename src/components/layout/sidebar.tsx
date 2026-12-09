@@ -125,7 +125,9 @@ export default function Sidebar() {
                       <Icon className={`h-[18px] w-[18px] shrink-0 ${isActive ? "text-blue-400" : "text-slate-500 group-hover:text-slate-300"}`} />
                       <span className="truncate">{item.name}</span>
                     </Link>
+                    
                   );
+                  
                 })}
               </div>
             </div>
