@@ -88,7 +88,7 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
     setLoading(false);
   }
 
- async function onOAuth(provider: "google" | "github") {
+async function onOAuth(provider: "google" | "github") {
   setFormError("");
   setOauthLoading(provider);
   try {
@@ -97,8 +97,9 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
       resetSetup();
       router.push("/setup");
     } else {
-      router.push(getPostAuthRoute());
+      router.push("/dashboard");
     }
+    return; // keep spinner while navigating
   } catch (err) {
     setFormError(err instanceof Error ? err.message : `Could not continue with ${provider}.`);
     setOauthLoading(null);

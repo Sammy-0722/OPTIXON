@@ -8,16 +8,20 @@ import { isEmail } from "@/lib/setup/progress";
 import { errorMessage, saveCompany } from "@/lib/setup/api";
 import { labelCls, controlCls, primaryBtn, footerBar } from "../stepStyles";
 
-const INDUSTRIES = ["Manufacturing", "Retail", "Healthcare", "Education", "Logistics", "Hospitality", "Banking & Finance", "Real Estate", "Other"];
+const INDUSTRIES = ["Manufacturing", "Retail", "Healthcare", "Education", "IT & Software", "Logistics & Transport", "Hospitality", "Banking & Finance", "Government", "Other"];
 const SIZES = ["1-10", "11-50", "51-200", "201-500", "501-1000", "1000+"];
+const COUNTRIES = ["India", "United Arab Emirates", "Singapore", "United Kingdom", "United States", "Australia", "Other"];
 
 const cardCls =
   "w-full rounded-2xl border border-[#1e2a45] bg-[#0d1528] p-8 shadow-lg shadow-black/30 lg:p-12";
 
+/** Keeps a saved value selectable even if it is not in the default list. */
+const withCurrent = (list: string[], v: string) => (v && !list.includes(v) ? [v, ...list] : list);
+
 export default function CompanyStep() {
-  const { state, sync } = useSetup();
+  const { setup, setSetup } = useSetup();
   const router = useRouter();
-  const c = state.company;
+  const c = setup.company;
   const [name, setName] = useState(c?.name ?? "");
   const [industry, setIndustry] = useState(c?.industry || INDUSTRIES[0]);
   const [size, setSize] = useState(c?.size || SIZES[0]);
@@ -30,28 +34,20 @@ export default function CompanyStep() {
 
   async function submit() {
     if (!name.trim()) return setError("Enter your company name.");
-    if (!country.trim()) return setError("Enter your country.");
-    if (!contactName.trim()) return setError("Enter a contact name.");
+    if (!contactName.trim()) return setError("Enter the contact person's name.");
     if (!isEmail(contactEmail)) return setError("Enter a valid contact email.");
-    if (contactPhone.trim() && !/^[+\d][\d\s()-]{6,19}$/.test(contactPhone.trim())) return setError("Enter a valid phone number.");
+    if (contactPhone.trim() && !/^[+\d][\d\s()-]{6,}$/.test(contactPhone.trim())) return setError("Enter a valid phone number.");
     setError("");
     setBusy(true);
     try {
-      const next = await sync(
-        await saveCompany({
-          name: name.trim(),
-          industry,
-          size,
-          country: country.trim(),
-          contactName: contactName.trim(),
-          contactEmail: contactEmail.trim(),
-          contactPhone: contactPhone.trim(),
-        })
-      );
-      if (!next) return setError("Saved, but the latest setup status could not be loaded. Please try again.");
+      const next = await saveCompany({
+        name: name.trim(), industry, size, country,
+        contactName: contactName.trim(), contactEmail: contactEmail.trim(), contactPhone: contactPhone.trim(),
+      });
+      setSetup(next);
       router.push("/setup/purchase");
     } catch (e) {
-      setError(errorMessage(e));
+      setError(errorMessage(e, "Could not save company details."));
     } finally {
       setBusy(false);
     }
@@ -69,18 +65,20 @@ export default function CompanyStep() {
             <div>
               <label htmlFor="industry" className={labelCls}>Industry</label>
               <select id="industry" className={controlCls} value={industry} onChange={(e) => setIndustry(e.target.value)}>
-                {INDUSTRIES.map((t) => <option key={t}>{t}</option>)}
+                {withCurrent(INDUSTRIES, industry).map((t) => <option key={t}>{t}</option>)}
               </select>
             </div>
             <div>
               <label htmlFor="size" className={labelCls}>Company size</label>
               <select id="size" className={controlCls} value={size} onChange={(e) => setSize(e.target.value)}>
-                {SIZES.map((t) => <option key={t} value={t}>{t} employees</option>)}
+                {withCurrent(SIZES, size).map((t) => <option key={t} value={t}>{t} employees</option>)}
               </select>
             </div>
             <div>
               <label htmlFor="country" className={labelCls}>Country</label>
-              <input id="country" className={controlCls} value={country} onChange={(e) => setCountry(e.target.value)} placeholder="India" autoComplete="country-name" />
+              <select id="country" className={controlCls} value={country} onChange={(e) => setCountry(e.target.value)}>
+                {withCurrent(COUNTRIES, country).map((t) => <option key={t}>{t}</option>)}
+              </select>
             </div>
             <div>
               <label htmlFor="contact-name" className={labelCls}>Contact name</label>
@@ -111,8 +109,8 @@ export default function CompanyStep() {
         items={[
           <><strong className="font-medium text-white">Company name</strong> is shown in the dashboard header and in your reports.</>,
           <><strong className="font-medium text-white">Industry</strong> and <strong className="font-medium text-white">company size</strong> help us tailor defaults for your account.</>,
-          <><strong className="font-medium text-white">Contact name, email and phone</strong> identify the account owner. The contact email is also the suggested recipient for alerts in step 5.</>,
-          <>Choose Save and continue to move on to purchasing models.</>,
+          <><strong className="font-medium text-white">Contact name, email and phone</strong> identify the account owner. The contact email is also the default recipient for alerts in step 5.</>,
+          <>Your details are saved to your account when you choose Save and continue.</>,
         ]}
       />
     </div>

@@ -13,7 +13,22 @@ import {
   primaryBtn, ghostBtn, smallBtn, chip,
 } from "../stepStyles";
 
-export default function CamerasStep() {
+/** Finds every ".json" calibration file saved anywhere on a camera, whatever the field is called. */
+function calibrationFiles(value: unknown, path = ""): { label: string; file: string }[] {
+  if (typeof value === "string") {
+    // skip the stream URL: an http camera address could end in .json
+    if (path === ".url" || !value.toLowerCase().endsWith(".json")) return [];
+    const label = /lane/i.test(path) ? "Lane Detection"
+      : /plate/i.test(path) ? "Plates"
+      : /speed/i.test(path) ? "Speed"
+      : "Calibration";
+    return [{ label, file: value.split(/[\\/]/).pop() ?? value }];
+  }
+  if (!value || typeof value !== "object") return [];
+  return Object.entries(value).flatMap(([key, v]) => calibrationFiles(v, `${path}.${key}`));
+}
+
+export default function CamerasStep({ isWizard = true }: { isWizard?: boolean }) {
   const { state, sync } = useSetup();
   const [cameras, setCameras] = useState<Camera[]>([]);
   const [loading, setLoading] = useState(true);
@@ -36,10 +51,13 @@ export default function CamerasStep() {
     setLoading(true);
     setLoadError("");
     try {
-      setCameras(await listCameras());
+      const latest = await listCameras();
+      setCameras(latest);
       setLoaded(true);
+      return latest;
     } catch (e) {
       setLoadError(errorMessage(e));
+      return null;
     } finally {
       setLoading(false);
     }
@@ -62,8 +80,10 @@ export default function CamerasStep() {
   /** Send the full list, then reload from the backend and refresh setup progress. */
   async function persist(next: Camera[]) {
     const res = await syncCameras(next);
-    setCameras(await listCameras());
+    const refreshed = await listCameras();
+    setCameras(refreshed);
     await sync(res);
+    return refreshed;
   }
 
   async function runTest() {
@@ -88,8 +108,17 @@ export default function CamerasStep() {
         return setError(t.message);
       }
       setTest(null);
-      const entry: Camera = { id: editId ?? undefined, name: name.trim(), url: streamUrl.trim(), location: location.trim(), models };
-      const next = editId ? cameras.map((c) => (c.id === editId ? { ...c, ...entry } : c)) : [...cameras, entry];
+      const id = editId ?? crypto.randomUUID();
+      const entry: Camera = {
+        id,
+        name: name.trim(),
+        url: streamUrl.trim(),
+        location: location.trim(),
+        models,
+      };
+      const next = editId
+        ? cameras.map((c) => (c.id === editId ? { ...c, ...entry, id } : c))
+        : [...cameras, entry];
       await persist(next);
       setBanner(editId ? "Camera updated." : "Camera added.");
       reset();
@@ -222,29 +251,37 @@ export default function CamerasStep() {
               <p className={mutedCls}>No cameras yet.</p>
             ) : (
               <div className="divide-y divide-[#1e2a45]">
-                {cameras.map((c) => (
-                  <div key={c.id ?? c.url} className="space-y-4 py-6 first:pt-0 last:pb-0">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="truncate text-xl font-semibold text-white">{c.name}</div>
-                        <div className="mt-1.5 truncate text-base text-slate-500">
-                          {c.location || "No location"} · {c.url}
+                {cameras.map((c) => {
+                  const files = c.models.includes("traffic") ? calibrationFiles(c) : [];
+                  return (
+                    <div key={c.id ?? c.url} className="space-y-4 py-6 first:pt-0 last:pb-0">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="truncate text-xl font-semibold text-white">{c.name}</div>
+                          <div className="mt-1.5 truncate text-base text-slate-500">
+                            {c.location || "No location"} · {c.url}
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <button type="button" className={smallBtn} disabled={busy || !c.id} onClick={() => c.id && edit(c.id)}>Edit</button>
+                          <button type="button" className={smallBtn} disabled={busy || !c.id} onClick={() => c.id && remove(c.id)}>Remove</button>
                         </div>
                       </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <button type="button" className={smallBtn} disabled={busy || !c.id} onClick={() => c.id && edit(c.id)}>Edit</button>
-                        <button type="button" className={smallBtn} disabled={busy || !c.id} onClick={() => c.id && remove(c.id)}>Remove</button>
-                      </div>
+                      {c.models.length > 0 ? (
+                        <div className="flex flex-wrap gap-2">
+                          {c.models.map((m) => (
+                            <span key={m} className={chip}>{modelName(m)}</span>
+                          ))}
+                          {files.map((f) => (
+                            <span key={`${f.label}-${f.file}`} className={chip}>{f.label}: {f.file}</span>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className={mutedCls}>No models assigned.</p>
+                      )}
                     </div>
-                    {c.models.length > 0 && (
-                      <div className="flex flex-wrap gap-2">
-                        {c.models.map((m) => (
-                          <span key={m} className={chip}>{modelName(m)}</span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>
@@ -255,18 +292,20 @@ export default function CamerasStep() {
               <><strong className="font-medium text-white">Edit</strong> loads a camera into the form on the left. Change what you need, then choose Save camera.</>,
               <><strong className="font-medium text-white">Remove</strong> deletes the camera from your setup straight away.</>,
               <>Cameras are saved to your account as soon as you add, edit or remove one, and always reloaded from the server.</>,
-              <>At least one camera is required to continue.</>,
+              ...(isWizard ? [<>At least one camera is required to continue.</>] : []),
             ]}
           />
         </div>
       </div>
 
-      <StepNav
-        back="purchase"
-        next="people"
-        canContinue={isStepDone(state, "cameras")}
-        hint="Add at least one camera to continue."
-      />
+      {isWizard && (
+        <StepNav
+          back="purchase"
+          next="people"
+          canContinue={isStepDone(state, "cameras")}
+          hint="Add at least one camera to continue."
+        />
+      )}
     </div>
   );
 }

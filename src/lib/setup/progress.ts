@@ -1,11 +1,20 @@
 import { EMPTY_STATE, modelId, STEPS, stepSlug } from "./types";
-import type { AlertSettings, Company, ModelId, PurchaseInfo, SetupState, StepSlug, StepStatus } from "./types";
+import type { AlertSettings, Camera, Company, ModelId, PurchaseInfo, SetupState, StepSlug, StepStatus } from "./types";
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : {});
 const str = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : String(v));
 
 export const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+
+function expiryMap(raw: unknown): Partial<Record<ModelId, string>> {
+  const out: Partial<Record<ModelId, string>> = {};
+  for (const [k, v] of Object.entries(obj(raw))) {
+    const id = modelId(k);
+    if (id && v) out[id] = str(v);
+  }
+  return out;
+}
 
 /** True when a response body carries a full setup payload (so it can replace local state). */
 export const isSetupPayload = (raw: unknown) => Array.isArray(obj(raw).steps);
@@ -48,6 +57,11 @@ export function normalizeSetup(raw: unknown): SetupState {
         models: (Array.isArray(p.models) ? p.models : []).map(modelId).filter((m: ModelId | null): m is ModelId => m !== null),
         plan: /year|annual/i.test(str(p.plan)) ? "yearly" : "monthly",
         paid: Boolean(p.paid ?? p.isPaid ?? /paid|active/i.test(str(p.status))),
+        pendingModels: (Array.isArray(p.pendingModels) ? p.pendingModels : []).map(modelId).filter((m: ModelId | null): m is ModelId => m !== null),
+        note: str(p.note),
+        paidAt: p.paidAt ? str(p.paidAt) : null,
+        expiresAt: p.expiresAt ? str(p.expiresAt) : null,
+        modelExpiresAt: expiryMap(p.modelExpiresAt),
       }
     : null;
 
@@ -60,16 +74,42 @@ export function normalizeSetup(raw: unknown): SetupState {
       }
     : null;
 
+  // Always an array, even when the backend sends null, an object, or nothing
+  const rawCameras = r.cameras ?? s.cameras;
+  const cameras: Camera[] = Array.isArray(rawCameras)
+    ? rawCameras.map((x: unknown): Camera => {
+        const o = obj(x);
+        return {
+          id: o.id == null ? undefined : String(o.id),
+          name: str(o.name),
+          url: str(o.url ?? o.streamUrl ?? o.rtspUrl ?? o.streamURL),
+          location: str(o.location),
+          models: (Array.isArray(o.models) ? o.models : []).map(modelId).filter((m: ModelId | null): m is ModelId => m !== null),
+        };
+      })
+    : [];
+
+  const rawEnabled = r.enabledModels ?? s.enabledModels ?? obj(s.purchase ?? r.purchase).enabledModels;
+  const enabledModels = Array.isArray(rawEnabled)
+    ? rawEnabled.map(modelId).filter((m: ModelId | null): m is ModelId => m !== null)
+    : null;
+
   return {
     activated: Boolean(s.activated ?? r.activated),
-    currentStep: STEPS.find((x) => x.slug === stepSlug(s.currentStep ?? r.currentStep))?.n ?? 1,
+    currentStep: (() => {
+      const cur = s.currentStep ?? r.currentStep;
+      if (typeof cur === "number") return Math.min(Math.max(Math.trunc(cur), 0), STEPS.length - 1) + 1; // backend is 0-based
+      return STEPS.find((x) => x.slug === stepSlug(cur))?.n ?? 1;
+    })(),
     company,
     purchase,
     alerts,
+    enabledModels,
     steps,
     missing,
     cameraCount: Number(r.cameraCount ?? s.cameraCount) || 0,
     peopleCount: Number(r.peopleCount ?? s.peopleCount) || 0,
+    cameras,
   };
 }
 
@@ -90,6 +130,16 @@ export function isStepDone(state: SetupState, slug: StepSlug): boolean {
   return state.steps.find((s) => s.slug === slug)?.done ?? false;
 }
 
+/** Can the user move on from this step? True when it is done, or when the backend says it isn't required
+ *  (for example People when Face Recognition isn't active). Accepts a slug or the 1-based step number. */
+export function canProceed(state: SetupState, step: StepSlug | number): boolean {
+  const slug = typeof step === "number" ? STEPS.find((s) => s.n === step)?.slug : step;
+  if (!slug) return false;
+  if (slug === "activate") return state.activated;
+  const st = state.steps.find((x) => x.slug === slug);
+  return st ? st.done || !st.required : false;
+}
+
 export function checklist(state: SetupState) {
   return STEPS.filter((s) => s.slug !== "activate").map((s) => {
     const st = state.steps.find((x) => x.slug === s.slug);
@@ -97,6 +147,54 @@ export function checklist(state: SetupState) {
   });
 }
 
-export const hasFace = (state: SetupState) => state.purchase?.models.includes("face") ?? false;
+/** Models that are paid for AND switched on. This is what gates modules, routes and camera assignment. */
+export function activeModels(state: SetupState): ModelId[] {
+  if (!state.purchase?.paid) return [];
+  const bought = state.purchase.models;
+  return state.enabledModels === null ? bought : bought.filter((m) => state.enabledModels!.includes(m));
+}
+
+export const hasFace = (state: SetupState) => activeModels(state).includes("face");
 
 export { EMPTY_STATE };
+
+/** When this model's plan ends. Old data without per-model dates falls back to the shared expiry. */
+export const expiryFor = (p: PurchaseInfo, id: ModelId): string | null => p.modelExpiresAt[id] ?? p.expiresAt ?? null;
+
+/** "a@x.com, b@y.com" (commas, semicolons, spaces or new lines) -> trimmed, de-duplicated list. */
+export function parseEmails(raw: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of raw.split(/[,;\s]+/)) {
+    const e = part.trim();
+    if (e && !seen.has(e.toLowerCase())) {
+      seen.add(e.toLowerCase());
+      out.push(e);
+    }
+  }
+  return out;
+}
+
+/** Label, number and status of one step, for lists, badges and links. */
+export function stepInfo(state: SetupState, slug: StepSlug) {
+  const def = STEPS.find((s) => s.slug === slug);
+  const st = state.steps.find((x) => x.slug === slug);
+  return {
+    slug,
+    n: def?.n ?? 0,
+    label: def?.label ?? slug,
+    done: slug === "activate" ? state.activated : st?.done ?? false,
+    required: st?.required ?? true,
+  };
+}
+
+/** Required steps that are not finished yet (from steps[] and missing[]), in wizard order. Never includes "activate". */
+export function missingSlugs(state: SetupState): StepSlug[] {
+  const out = new Set<StepSlug>(state.missing);
+  for (const s of state.steps) if (s.required && !s.done) out.add(s.slug);
+  out.delete("activate");
+  return STEPS.filter((s) => out.has(s.slug)).map((s) => s.slug);
+}
+
+/** Models that have been paid for, whether or not they are switched on. Empty until payment. */
+export const paidModels = (state: SetupState): ModelId[] => (state.purchase?.paid ? state.purchase.models : []);

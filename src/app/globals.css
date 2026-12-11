@@ -1,2 +1,8 @@
-
 @import "tailwindcss";
+
+@layer base {
+  html {
+    font-size: 106.25%; /* 17px at the browser default; use 112.5% for 18px */
+    line-height: 1.6;
+  }
+}

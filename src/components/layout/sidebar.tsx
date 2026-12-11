@@ -1,29 +1,38 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Image from "next/image";
 import {
   Bell,
   Car,
+  ChevronDown,
+  CreditCard,
   LayoutDashboard,
   Menu,
   ScanFace,
   Settings,
+  SlidersHorizontal,
   Smartphone,
-  Sparkles,
   Video,
   X,
   type LucideIcon,
 } from "lucide-react";
+import { useModelAccess } from "@/components/setup/SetupGate";
+import { MODULE_ROUTES } from "@/lib/setup/types";
 // Keep these two imports exactly as they were in your project.
 import logo from "../../2bLogo.png";
 import logob from "../../2b-logo.png";
 
-const navigation: {
-  section: string;
-  items: { name: string; href: string; icon: LucideIcon }[];
-}[] = [
+type SubLink = { name: string; href: string; icon: LucideIcon };
+type NavItem = {
+  name: string;
+  icon: LucideIcon;
+  href: string;
+  children?: SubLink[];   // makes the item expandable; the parent stays a link
+};
+
+const navigation: { section: string; items: NavItem[] }[] = [
   {
     section: "OVERVIEW",
     items: [
@@ -33,25 +42,53 @@ const navigation: {
     ],
   },
   {
-    section: "MODULES",
+    section: "MODELS",
+    // hrefs come from MODULE_ROUTES so the sidebar, the route guard and the dashboard links never drift apart
     items: [
-      { name: "Face Recognition", href: "/facerecognition", icon: ScanFace },
-      { name: "Phone Detection", href: "/phone-detection", icon: Smartphone },
-      { name: "Traffic Management", href: "/Traffic-Management", icon: Car },
+      { name: "Face Recognition", href: MODULE_ROUTES.face, icon: ScanFace },
+      { name: "Phone Detection", href: MODULE_ROUTES.phone, icon: Smartphone },
+      { name: "Traffic Management", href: MODULE_ROUTES.traffic, icon: Car },
     ],
   },
   {
     section: "CONFIGURATION",
     items: [
-      { name: "Setup Wizard", href: "/setup-wizard", icon: Sparkles },
-      { name: "Settings", href: "/settings", icon: Settings },
+      { name: "Purchases", href: "/purchases", icon: CreditCard },
+      {
+        name: "Settings",
+        href: "/settings",
+        icon: Settings,
+        children: [
+          { name: "Model setup", href: "/settings/models", icon: SlidersHorizontal },
+          { name: "Camera configuration", href: "/settings/cameras", icon: Video },
+          { name: "Alerts", href: "/settings/alerts", icon: Bell },
+        ],
+      },
     ],
   },
 ];
 
+// Which model each MODELS item belongs to
+const MODULE_MODEL: Record<string, "face" | "phone" | "traffic"> = {
+  [MODULE_ROUTES.face]: "face",
+  [MODULE_ROUTES.phone]: "phone",
+  [MODULE_ROUTES.traffic]: "traffic",
+};
+
+const activeCls = "bg-blue-600/10 text-blue-300 shadow-[inset_0_0_0_1px_rgba(59,130,246,0.3)]";
+const idleCls = "text-slate-400 hover:bg-white/[0.05] hover:text-white";
+
 export default function Sidebar() {
   const [open, setOpen] = useState(false);
+  // Groups the user opened or closed by hand. Forgotten on navigation, so the current group opens by itself.
+  const [manual, setManual] = useState<Record<string, boolean>>({});
   const pathname = usePathname();
+  useEffect(() => {
+    setManual({});
+  }, [pathname]);
+  const { isActive } = useModelAccess(); // only models that are purchased AND enabled
+
+  const onPath = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
   return (
     <>
@@ -60,7 +97,7 @@ export default function Sidebar() {
         aria-label={open ? "Close sidebar" : "Open sidebar"}
         aria-expanded={open}
         className={`fixed top-[18px] z-50 grid h-11 w-11 place-items-center rounded-lg border border-[#243252] bg-[#0f172b]/90 text-slate-200 backdrop-blur transition-all duration-300 hover:border-blue-500/50 hover:text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/30 ${
-          open ? "left-4 lg:left-[300px]" : "left-4"
+          open ? "left-4 lg:left-[362px]" : "left-4"
         }`}
       >
         {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -76,8 +113,8 @@ export default function Sidebar() {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex h-screen shrink-0 flex-col overflow-hidden border-[#1e2a47] bg-[#0c1428] text-slate-300 transition-all duration-300 lg:sticky lg:top-0 ${
-          open ? "w-72 border-r" : "w-0"
+        className={`fixed inset-y-0 left-0 z-40 flex h-dvh shrink-0 flex-col overflow-hidden border-[#1e2a47] bg-[#0c1428] text-slate-300 transition-all duration-300 lg:sticky lg:top-0 lg:self-start ${
+          open ? "w-[350px] max-w-[85vw] border-r" : "w-0"
         }`}
       >
         <div className="pointer-events-none absolute -left-20 -top-20 h-56 w-56 rounded-full bg-blue-600/15 blur-[90px]" />
@@ -90,51 +127,114 @@ export default function Sidebar() {
             height={56}
             className="h-12 w-10 shrink-0 rounded-lg object-contain"
           />
-          <div className="leading-none">
-            <h1 className="text-lg font-extrabold tracking-[0.12em] text-white">OPTIXON</h1>
-            <p className="mt-1 text-[9px] font-medium tracking-[0.3em] text-blue-500">VIDEO ANALYTICS</p>
+          <div className="min-w-0 leading-none">
+            <h1 className="truncate text-xl font-extrabold tracking-[0.12em] text-white">OPTIXON</h1>
+            <p className="mt-1 truncate text-[11px] font-medium tracking-[0.26em] text-blue-400">
+              VIDEO ANALYTICS
+            </p>
           </div>
         </div>
 
-        <nav className="relative flex-1 space-y-7 overflow-y-auto px-3 py-6">
-          {navigation.map((group) => (
-            <div key={group.section}>
-              <p className="mb-2 px-3 text-[11px] font-semibold tracking-[0.18em] text-slate-500">
-                {group.section}
-              </p>
-              <div className="space-y-1">
-                {group.items.map((item) => {
-                  const isActive =
-                    pathname === item.href ||
-                    (item.href !== "/dashbaord" && pathname.startsWith(`${item.href}/`));
-                  const Icon = item.icon;
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      aria-current={isActive ? "page" : undefined}
-                      className={`group relative flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors ${
-                        isActive
-                          ? "bg-blue-600/10 text-blue-300 shadow-[inset_0_0_0_1px_rgba(59,130,246,0.3)]"
-                          : "text-slate-400 hover:bg-white/[0.05] hover:text-white"
-                      }`}
-                    >
-                      {isActive && (
-                        <span className="absolute -left-3 top-2 h-6 w-1 rounded-r-full bg-blue-500 shadow-[0_0_12px_rgba(59,130,246,0.9)]" />
-                      )}
-                      <Icon className={`h-[18px] w-[18px] shrink-0 ${isActive ? "text-blue-400" : "text-slate-500 group-hover:text-slate-300"}`} />
-                      <span className="truncate">{item.name}</span>
-                    </Link>
-                    
-                  );
-                  
-                })}
+        <nav className="relative min-h-0 flex-1 space-y-6 overflow-y-auto px-4 py-5">
+          {navigation.map((group) => {
+            // Model links only show for models the user bought and has switched on
+            const items = group.items.filter((item) => {
+              const model = MODULE_MODEL[item.href];
+              return !model || isActive(model);
+            });
+            if (items.length === 0) return null; // no empty heading
+
+            return (
+              <div key={group.section}>
+                <p className="mb-2.5 px-4 text-[15px] font-semibold tracking-[0.14em] text-slate-400">
+                  {group.section}
+                </p>
+                <div className="space-y-2">
+                  {items.map((item) => {
+                    const Icon = item.icon;
+                    const inSection = onPath(item.href);
+                    // A parent is boxed only on its own page; on a sub-page the sub-item is boxed
+                    const selected = item.children ? pathname === item.href : inSection;
+                    const expanded = manual[item.name] ?? inSection;
+                    const panelId = `nav-${item.name.replace(/\s+/g, "-").toLowerCase()}`;
+
+                    const link = (
+                      <Link
+                        href={item.href}
+                        aria-current={selected ? "page" : undefined}
+                        onClick={() =>
+                          item.children &&
+                          setManual((m) => ({ ...m, [item.name]: !expanded }))
+                        }
+                        className={`group relative flex flex-1 items-center gap-3 rounded-lg px-4 py-3 text-[19px] font-medium leading-7 transition-colors ${
+                          selected ? activeCls : inSection ? "text-white hover:bg-white/[0.05]" : idleCls
+                        } ${item.children ? "pr-11" : ""}`}
+                      >
+                        {selected && (
+                          <span className="absolute -left-4 top-2.5 h-6 w-1 rounded-r-full bg-blue-500 shadow-[0_0_12px_rgba(59,130,246,0.9)]" />
+                        )}
+                        <Icon className={`h-6 w-6 shrink-0 ${inSection ? "text-blue-400" : "text-slate-500 group-hover:text-slate-300"}`} />
+                        <span className="truncate">{item.name}</span>
+                      </Link>
+                    );
+
+                    if (!item.children) return <div key={item.href} className="flex">{link}</div>;
+
+                    return (
+                      <div key={item.href}>
+                        <div className="relative flex">
+                          {link}
+                          <button
+                            type="button"
+                            onClick={() => setManual((m) => ({ ...m, [item.name]: !expanded }))}
+                            aria-label={`${expanded ? "Collapse" : "Expand"} ${item.name}`}
+                            aria-expanded={expanded}
+                            aria-controls={panelId}
+                            className="absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-md text-slate-400 hover:bg-white/[0.08] hover:text-white"
+                          >
+                            <ChevronDown className={`h-4 w-4 transition-transform duration-300 ease-out ${expanded ? "rotate-180" : ""}`} />
+                          </button>
+                        </div>
+
+                        <div
+                          id={panelId}
+                          inert={!expanded}
+                          className={`grid transition-[grid-template-rows] duration-300 ease-out ${expanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
+                        >
+                          <div className="overflow-hidden">
+                            <div
+                              className={`ml-[26px] mt-2 space-y-1.5 border-l border-[#1e2a47] pl-3 transition-all duration-300 ease-out ${
+                                expanded ? "translate-y-0 opacity-100" : "-translate-y-1.5 opacity-0"
+                              }`}
+                            >
+                              {item.children.map((child) => {
+                                const active = onPath(child.href);
+                                const ChildIcon = child.icon;
+                                return (
+                                  <Link
+                                    key={child.href}
+                                    href={child.href}
+                                    aria-current={active ? "page" : undefined}
+                                    className={`flex items-center gap-2.5 rounded-lg px-4 py-2.5 text-[18px] font-medium leading-7 transition-colors ${active ? activeCls : idleCls}`}
+                                  >
+                                    <ChildIcon className={`h-5 w-5 shrink-0 ${active ? "text-blue-400" : "text-slate-500"}`} />
+                                    <span className="truncate">{child.name}</span>
+                                  </Link>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </nav>
 
-        <div className="relative shrink-0 border-t border-[#1e2a47] p-4">
+        <div className="relative shrink-0 border-t border-[#1e2a47] px-4 pt-5 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))]">
           <img
             src={logob.src}
             alt="2B Innovations logo"

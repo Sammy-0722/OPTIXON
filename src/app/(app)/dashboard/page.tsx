@@ -14,11 +14,15 @@ import {
   getDashboardOverview,
   phoneSnapshotUrl,
 } from "../../../lib/dashboardApi";
+import { useModelAccess } from "@/components/setup/SetupGate";
+import ModelToggles from "@/components/setup/ModelToggles";
+import { MODULE_ROUTES, modelName } from "@/lib/setup/types";
+import type { ModelId } from "@/lib/setup/types";
 
-// Must match the real route folders under src/app/(app)  (copy the hrefs from your sidebar)
-const FACE_PATH = "/face-recognition";
-const PHONE_PATH = "/phone-detection";
-const TRAFFIC_PATH = "/traffic-management";
+// Same hrefs as the sidebar MODULES (one shared map)
+const FACE_PATH = MODULE_ROUTES.face;
+const PHONE_PATH = MODULE_ROUTES.phone;
+const TRAFFIC_PATH = MODULE_ROUTES.traffic;
 const CAMERAS_PATH = "/cameras";
 const SETTINGS_PATH = "/settings"; // where "Model settings" goes: copy the href from your sidebar
 const REFRESH_MS = 30_000;
@@ -164,7 +168,7 @@ function StatCard({
   valueFirst?: boolean;
 }) {
   const valueClass = `truncate font-bold text-white ${
-    small ? "text-[22px]" : "text-[32px]"
+    small ? "text-[26px]" : "text-[36px]"
   }`;
 
   return (
@@ -172,24 +176,24 @@ function StatCard({
       {valueFirst ? (
         <>
           <p className={valueClass}>{value}</p>
-          <p className="mt-1 text-[16px] text-slate-400">{label}</p>
+          <p className="mt-1.5 text-[18px] text-slate-400">{label}</p>
         </>
       ) : (
         <>
-          <p className="text-[16px] text-slate-400">{label}</p>
+          <p className="text-[18px] text-slate-400">{label}</p>
           <p className={`mt-2 ${valueClass}`}>{value}</p>
         </>
       )}
-      {note && <p className="mt-1 text-[14px] text-slate-500">{note}</p>}
+      {note && <p className="mt-1.5 text-[15px] text-slate-500">{note}</p>}
     </div>
   );
 }
 
 function MiniStat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex-1 rounded-lg border border-slate-800 bg-[#0b1425] p-3">
-      <p className="text-[22px] font-bold text-white">{value}</p>
-      <p className="mt-1 text-[13px] text-slate-400">{label}</p>
+    <div className="flex-1 rounded-lg border border-slate-800 bg-[#0b1425] p-3.5">
+      <p className="text-[26px] font-bold text-white">{value}</p>
+      <p className="mt-1 text-[15px] text-slate-400">{label}</p>
     </div>
   );
 }
@@ -207,7 +211,9 @@ function StatusPill({ status }: { status: ModelPlan["status"] }) {
   }[status];
 
   return (
-    <span className={`rounded-full px-3 py-1 text-xs ${styles}`}>{label}</span>
+    <span className={`rounded-full px-3.5 py-1 text-sm font-medium ${styles}`}>
+      {label}
+    </span>
   );
 }
 
@@ -236,7 +242,7 @@ function HourlyChart({
 
   return (
     <div>
-      <div className="flex h-48 items-end justify-between gap-1 border-b border-slate-800 px-2">
+      <div className="flex h-52 items-end justify-between gap-1 border-b border-slate-800 px-2">
         {hours.map((h, i) => {
           const tip = series
             .map((s) => `${s.label}: ${s.values[i] ?? 0}`)
@@ -288,21 +294,21 @@ function HourlyChart({
         })}
       </div>
 
-      <div className="mt-2 flex justify-between gap-1 px-2">
+      <div className="mt-2.5 flex justify-between gap-1 px-2">
         {hours.map((h, i) => (
           <span
             key={h}
-            className="flex-1 text-center text-[11px] text-slate-500"
+            className="flex-1 text-center text-[13px] text-slate-400"
           >
             {i % labelEvery === 0 ? formatHour(h) : ""}
           </span>
         ))}
       </div>
 
-      <div className="mt-4 flex flex-wrap gap-4 text-xs text-slate-400">
+      <div className="mt-4 flex flex-wrap gap-5 text-sm text-slate-300">
         {series.map((s) => (
           <span key={s.label} className="flex items-center gap-2">
-            <span className={`h-2 w-2 rounded-full ${s.dot}`} /> {s.label}
+            <span className={`h-2.5 w-2.5 rounded-full ${s.dot}`} /> {s.label}
           </span>
         ))}
       </div>
@@ -320,16 +326,16 @@ function ButtonRow({
   openLabel: string;
 }) {
   return (
-    <div className="mt-4 flex flex-wrap gap-2">
+    <div className="mt-5 flex flex-wrap gap-2.5">
       <button
         onClick={onFull}
-        className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500"
+        className="rounded-lg bg-blue-600 px-4 py-2.5 text-[15px] font-medium text-white hover:bg-blue-500"
       >
         Full summary
       </button>
       <Link
         href={href}
-        className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-200 hover:bg-slate-800/60"
+        className="rounded-lg border border-slate-700 px-4 py-2.5 text-[15px] text-slate-200 hover:bg-slate-800/60"
       >
         {openLabel}
       </Link>
@@ -340,11 +346,20 @@ function ButtonRow({
 /* ---------- page ---------- */
 
 export default function DashboardPage() {
+  const { isActive } = useModelAccess(); // models that are purchased AND enabled
+  const faceOn = isActive("face");
+  const phoneOn = isActive("phone");
+  const trafficOn = isActive("traffic");
+
   const [faceData, setFaceData] = useState<DashboardSummary | null>(null);
   const [data, setData] = useState<DashboardOverview | null>(null);
   const [error, setError] = useState("");
   const [demo, setDemo] = useState<TrafficView | null>(null); // 'Simulate activity (demo)'
-  const [tab, setTab] = useState<Tab>("all");
+  const [tabState, setTab] = useState<Tab>("all");
+
+  // Only tabs for active models. If the open tab's model gets switched off, fall back to "All summaries".
+  const tabs = TABS.filter((t) => t.key === "all" || isActive(t.key as ModelId));
+  const tab: Tab = tabs.some((t) => t.key === tabState) ? tabState : "all";
 
   useEffect(() => {
     let cancelled = false;
@@ -363,7 +378,7 @@ export default function DashboardPage() {
       }
 
       let faceSummary: DashboardSummary | null = overview?.face ?? null;
-      if (!faceSummary) {
+      if (!faceSummary && faceOn) {
         try {
           faceSummary = await getDashboardSummary();
         } catch (e) {
@@ -383,13 +398,18 @@ export default function DashboardPage() {
       cancelled = true;
       clearInterval(timer);
     };
-  }, []);
+  }, [faceOn]);
 
-  const face: DashboardSummary | undefined = faceData ?? undefined;
-  const phone: PhoneSummary | undefined = data?.phone;
-  const traffic = data?.traffic;
-  const models = data?.models ?? [];
-  const cameras = data?.cameras ?? [];
+  // Everything below is limited to active models, so a disabled model never shows up anywhere.
+  const face: DashboardSummary | undefined = faceOn ? faceData ?? undefined : undefined;
+  const phone: PhoneSummary | undefined = phoneOn ? data?.phone : undefined;
+  const traffic = trafficOn ? data?.traffic : undefined;
+  const activeNames = (["face", "phone", "traffic"] as ModelId[]).filter(isActive).map(modelName);
+  const models = (data?.models ?? []).filter((m) => isActive(m.key as ModelId));
+  const cameras = (data?.cameras ?? []).map((c) => ({
+    ...c,
+    models: c.models.filter((n) => activeNames.includes(n)),
+  }));
 
   const recognized = face?.recognized24h ?? 0;
   const unknown = face?.unknown24h ?? 0;
@@ -419,6 +439,16 @@ export default function DashboardPage() {
   const trafficStateLabel = traffic
     ? TRAFFIC_STATE_LABEL[traffic.state] ?? traffic.state
     : "--";
+
+  // "Activity by model" chart: only the active models get a series
+  const activitySeries: Series[] = [
+    ...(faceOn
+      ? [{ label: "Face Recognition", bar: "bg-blue-500/80", dot: "bg-blue-500", values: faceHourly }]
+      : []),
+    ...(phoneOn
+      ? [{ label: "Phone Detection", bar: "bg-emerald-400/80", dot: "bg-emerald-400", values: phoneHourly }]
+      : []),
+  ];
 
   // Traffic tab: live numbers, or demo numbers after "Simulate activity (demo)"
   const trafficCameras = cameras.filter((c) => c.models.includes("Traffic Management"));
@@ -470,18 +500,18 @@ export default function DashboardPage() {
     <div className="min-h-screen bg-[#0b1425] p-6 lg:p-8">
       {/* Heading */}
       <div className="mb-6">
-        <h1 className="text-[40px] font-bold text-white">{HEADINGS[tab].title}</h1>
-        <p className="mt-1 text-[19px] text-slate-400">{HEADINGS[tab].subtitle}</p>
+        <h1 className="text-[44px] font-bold text-white">{HEADINGS[tab].title}</h1>
+        <p className="mt-1.5 text-[21px] text-slate-400">{HEADINGS[tab].subtitle}</p>
       </div>
 
       {/* Tabs */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1 rounded-xl border border-slate-800 bg-[#0e182b] p-1">
-          {TABS.map((t) => (
+        <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-800 bg-[#0e182b] p-1">
+          {tabs.map((t) => (
             <button
               key={t.key}
               onClick={() => setTab(t.key)}
-              className={`rounded-lg px-4 py-2 text-sm transition ${
+              className={`rounded-lg px-4 py-2 text-[15px] transition ${
                 tab === t.key
                   ? "bg-blue-600/80 text-white"
                   : "text-slate-400 hover:text-white"
@@ -491,13 +521,13 @@ export default function DashboardPage() {
             </button>
           ))}
         </div>
-        <span className="rounded-full border border-slate-700 bg-[#0e182b] px-3 py-1 text-xs text-slate-300">
+        <span className="rounded-full border border-slate-700 bg-[#0e182b] px-3.5 py-1 text-sm text-slate-300">
           Last 24 hours
         </span>
       </div>
 
       {error && (
-        <p className="mb-5 rounded-md border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">
+        <p className="mb-5 rounded-md border border-red-500/30 bg-red-500/10 p-3.5 text-[15px] text-red-400">
           {error}
         </p>
       )}
@@ -535,102 +565,110 @@ export default function DashboardPage() {
               value={data?.alertEmail ?? "--"}
               small
             />
-            <StatCard
-              label="People registered"
-              value={face ? fmt(face.registeredPeople) : "--"}
-            />
+            {faceOn && (
+              <StatCard
+                label="People registered"
+                value={face ? fmt(face.registeredPeople) : "--"}
+              />
+            )}
           </div>
 
           <div className="mt-8 grid grid-cols-1 gap-6 xl:grid-cols-3">
             {/* Model summaries */}
             <div className="xl:col-span-2">
-              <h2 className="mb-4 text-[22px] font-semibold text-white">
+              <h2 className="mb-4 text-[24px] font-semibold text-white">
                 Model summaries
               </h2>
 
               <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
                 {/* Face */}
-                <div className={`${card} p-5`}>
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-[18px] font-semibold text-white">
-                      Face Recognition
-                    </h3>
-                    <StatusPill status={modelStatus("face")} />
-                  </div>
-                  <div className="mt-4 flex gap-3">
-                    <MiniStat label="Recognized" value={face ? fmt(recognized) : "--"} />
-                    <MiniStat label="Unknown" value={face ? fmt(unknown) : "--"} />
-                    <MiniStat
-                      label="Match rate"
-                      value={matchRate !== null ? `${matchRate.toFixed(0)}%` : "--"}
+                {faceOn && (
+                  <div className={`${card} p-5`}>
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-[20px] font-semibold text-white">
+                        Face Recognition
+                      </h3>
+                      <StatusPill status={modelStatus("face")} />
+                    </div>
+                    <div className="mt-4 flex gap-3">
+                      <MiniStat label="Recognized" value={face ? fmt(recognized) : "--"} />
+                      <MiniStat label="Unknown" value={face ? fmt(unknown) : "--"} />
+                      <MiniStat
+                        label="Match rate"
+                        value={matchRate !== null ? `${matchRate.toFixed(0)}%` : "--"}
+                      />
+                    </div>
+                    <ButtonRow
+                      onFull={() => setTab("face")}
+                      href={FACE_PATH}
+                      openLabel="Open Face Recognition"
                     />
                   </div>
-                  <ButtonRow
-                    onFull={() => setTab("face")}
-                    href={FACE_PATH}
-                    openLabel="Open Face Recognition"
-                  />
-                </div>
+                )}
 
                 {/* Phone */}
-                <div className={`${card} p-5`}>
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-[18px] font-semibold text-white">
-                      Phone Detection
-                    </h3>
-                    <StatusPill status={modelStatus("phone")} />
-                  </div>
-                  <div className="mt-4 flex gap-3">
-                    <MiniStat
-                      label="Detections (24h)"
-                      value={phone ? fmt(phoneCount) : "--"}
+                {phoneOn && (
+                  <div className={`${card} p-5`}>
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-[20px] font-semibold text-white">
+                        Phone Detection
+                      </h3>
+                      <StatusPill status={modelStatus("phone")} />
+                    </div>
+                    <div className="mt-4 flex gap-3">
+                      <MiniStat
+                        label="Detections (24h)"
+                        value={phone ? fmt(phoneCount) : "--"}
+                      />
+                      <MiniStat
+                        label="Latest"
+                        value={phone?.latestAt ? timeOf(phone.latestAt) : "--"}
+                      />
+                    </div>
+                    <ButtonRow
+                      onFull={() => setTab("phone")}
+                      href={PHONE_PATH}
+                      openLabel="Open Phone Detection"
                     />
-                    <MiniStat
-                      label="Latest"
-                      value={phone?.latestAt ? timeOf(phone.latestAt) : "--"}
-                    />
                   </div>
-                  <ButtonRow
-                    onFull={() => setTab("phone")}
-                    href={PHONE_PATH}
-                    openLabel="Open Phone Detection"
-                  />
-                </div>
+                )}
 
                 {/* Traffic */}
-                <div className={`${card} p-5`}>
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-[18px] font-semibold text-white">
-                      Traffic Management
-                    </h3>
-                    <StatusPill status={modelStatus("traffic")} />
-                  </div>
-                  <div className="mt-4 flex gap-3">
-                    <MiniStat
-                      label="Vehicles logged"
-                      value={traffic ? fmt(traffic.vehiclesLogged) : "--"}
+                {trafficOn && (
+                  <div className={`${card} p-5`}>
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-[20px] font-semibold text-white">
+                        Traffic Management
+                      </h3>
+                      <StatusPill status={modelStatus("traffic")} />
+                    </div>
+                    <div className="mt-4 flex gap-3">
+                      <MiniStat
+                        label="Vehicles logged"
+                        value={traffic ? fmt(traffic.vehiclesLogged) : "--"}
+                      />
+                      <MiniStat
+                        label="Violations"
+                        value={traffic ? fmt(traffic.violations) : "--"}
+                      />
+                    </div>
+                    <p className="mt-3 text-sm text-slate-400">
+                      Analysis: {trafficStateLabel} · counts are for the current session
+                    </p>
+                    <ButtonRow
+                      onFull={() => setTab("traffic")}
+                      href={TRAFFIC_PATH}
+                      openLabel="Open Traffic Management"
                     />
-                    <MiniStat
-                      label="Violations"
-                      value={traffic ? fmt(traffic.violations) : "--"}
-                    />
                   </div>
-                  <p className="mt-3 text-xs text-slate-500">
-                    Analysis: {trafficStateLabel} · counts are for the current session
-                  </p>
-                  <ButtonRow
-                    onFull={() => setTab("traffic")}
-                    href={TRAFFIC_PATH}
-                    openLabel="Open Traffic Management"
-                  />
-                </div>
+                )}
               </div>
             </div>
 
             {/* Right column */}
             <div className="space-y-6">
               <div className={`${card} p-5`}>
-                <h2 className="text-[20px] font-semibold text-white">
+                <h2 className="text-[22px] font-semibold text-white">
                   Models and plan
                 </h2>
                 <div className="mt-3 divide-y divide-slate-800">
@@ -640,8 +678,8 @@ export default function DashboardPage() {
                       className="flex items-center justify-between gap-3 py-3"
                     >
                       <div>
-                        <p className="font-medium text-white">{m.name}</p>
-                        <p className="text-sm text-slate-500">
+                        <p className="text-[16px] font-medium text-white">{m.name}</p>
+                        <p className="text-sm text-slate-400">
                           {m.status === "running"
                             ? "Running"
                             : m.status === "needs_setup"
@@ -649,17 +687,17 @@ export default function DashboardPage() {
                             : "Stopped"}
                         </p>
                       </div>
-                      <span className="whitespace-nowrap rounded-full bg-emerald-500/10 px-3 py-1 text-xs text-emerald-400">
+                      <span className="whitespace-nowrap rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-400">
                         Active until {dateOf(m.activeUntil)}
                       </span>
                     </div>
                   ))}
-                  {!data && <p className="py-3 text-slate-500">Loading...</p>}
+                  {!data && <p className="py-3 text-[15px] text-slate-500">Loading...</p>}
                 </div>
               </div>
 
               <div className={`${card} p-5`}>
-                <h2 className="text-[20px] font-semibold text-white">Cameras</h2>
+                <h2 className="text-[22px] font-semibold text-white">Cameras</h2>
                 <div className="mt-3 divide-y divide-slate-800">
                   {cameras.map((c) => (
                     <div
@@ -667,13 +705,13 @@ export default function DashboardPage() {
                       className="flex items-start justify-between gap-3 py-3"
                     >
                       <div>
-                        <p className="font-medium text-white">{c.name}</p>
-                        <p className="text-sm text-slate-500">
+                        <p className="text-[16px] font-medium text-white">{c.name}</p>
+                        <p className="text-sm text-slate-400">
                           {c.models.join(", ")}
                         </p>
                       </div>
                       <span
-                        className={`rounded-full px-3 py-1 text-xs ${
+                        className={`rounded-full px-3 py-1 text-xs font-medium ${
                           c.online
                             ? "bg-emerald-500/10 text-emerald-400"
                             : "bg-red-500/10 text-red-400"
@@ -684,12 +722,12 @@ export default function DashboardPage() {
                     </div>
                   ))}
                   {data && cameras.length === 0 && (
-                    <p className="py-3 text-slate-500">No cameras added yet.</p>
+                    <p className="py-3 text-[15px] text-slate-500">No cameras added yet.</p>
                   )}
                 </div>
                 <Link
                   href={CAMERAS_PATH}
-                  className="mt-2 inline-block rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-200 hover:bg-slate-800/60"
+                  className="mt-3 inline-block rounded-lg border border-slate-700 px-4 py-2 text-[15px] text-slate-200 hover:bg-slate-800/60"
                 >
                   Open Cameras
                 </Link>
@@ -699,66 +737,55 @@ export default function DashboardPage() {
 
           {/* Activity by model */}
           <div className={`${card} mt-6 p-6`}>
-            <h2 className="text-[20px] font-semibold text-white">
+            <h2 className="text-[22px] font-semibold text-white">
               Activity by model{" "}
-              <span className="text-sm font-normal text-slate-400">
+              <span className="text-[15px] font-normal text-slate-400">
                 · detections per hour
               </span>
             </h2>
             <div className="mt-6">
-              <HourlyChart
-                hours={chartHours}
-                series={[
-                  {
-                    label: "Face Recognition",
-                    bar: "bg-blue-500/80",
-                    dot: "bg-blue-500",
-                    values: faceHourly,
-                  },
-                  {
-                    label: "Phone Detection",
-                    bar: "bg-emerald-400/80",
-                    dot: "bg-emerald-400",
-                    values: phoneHourly,
-                  },
-                ]}
-              />
+              <HourlyChart hours={chartHours} series={activitySeries} />
             </div>
           </div>
 
           {/* Recent activity */}
           <div className={`${card} mt-6 p-6`}>
-            <h2 className="text-[20px] font-semibold text-white">
+            <h2 className="text-[22px] font-semibold text-white">
               Recent activity (all models)
             </h2>
             {!data || recentAll.length === 0 ? (
-              <p className="mt-4 text-slate-500">
+              <p className="mt-4 text-[15px] text-slate-500">
                 {data ? "No activity yet." : "Loading..."}
               </p>
             ) : (
               <div className="mt-4 divide-y divide-slate-800">
                 {recentAll.map((r) => (
-                  <div key={r.key} className="flex items-center gap-4 py-3">
+                  <div key={r.key} className="flex items-center gap-4 py-3.5">
                     <img
                       src={r.image}
                       alt={r.title}
-                      className="h-10 w-10 rounded-full bg-[#0b1425] object-cover"
+                      className="h-11 w-11 rounded-full bg-[#0b1425] object-cover"
                     />
                     <div className="flex-1">
-                      <p className="font-medium text-white">{r.title}</p>
-                      <p className="text-sm text-slate-500">{r.detail}</p>
+                      <p className="text-[16px] font-medium text-white">{r.title}</p>
+                      <p className="text-sm text-slate-400">{r.detail}</p>
                     </div>
-                    <span className="flex items-center gap-2 text-sm text-slate-400">
-                      <span className={`h-2 w-2 rounded-full ${r.dot}`} />
+                    <span className="flex items-center gap-2 text-[15px] text-slate-300">
+                      <span className={`h-2.5 w-2.5 rounded-full ${r.dot}`} />
                       {r.model}
                     </span>
-                    <span className="w-16 text-right text-sm text-slate-400">
+                    <span className="w-18 text-right text-[15px] text-slate-400">
                       {timeOf(r.at)}
                     </span>
                   </div>
                 ))}
               </div>
             )}
+          </div>
+
+          {/* Switch purchased models on/off (renders nothing unless 2+ models are purchased) */}
+          <div className="mt-6 empty:hidden">
+            <ModelToggles />
           </div>
         </>
       )}
@@ -795,10 +822,10 @@ export default function DashboardPage() {
 
           <div className="mt-6 grid grid-cols-1 gap-5 xl:grid-cols-3">
             <div className={`${card} p-6 xl:col-span-2`}>
-              <h2 className="text-[20px] font-semibold text-white">
+              <h2 className="text-[22px] font-semibold text-white">
                 Recognition Activity
               </h2>
-              <p className="mt-1 text-sm text-slate-400">Snapshots saved per hour</p>
+              <p className="mt-1 text-[15px] text-slate-400">Snapshots saved per hour</p>
               <div className="mt-8">
                 <HourlyChart
                   hours={faceHours}
@@ -821,8 +848,8 @@ export default function DashboardPage() {
             </div>
 
             <div className={`${card} p-6`}>
-              <h2 className="font-semibold text-white">Match Rate</h2>
-              <p className="mt-1 text-xs text-slate-500">Recognized vs unknown faces</p>
+              <h2 className="text-[20px] font-semibold text-white">Match Rate</h2>
+              <p className="mt-1 text-sm text-slate-400">Recognized vs unknown faces</p>
 
               <div className="mt-6 flex justify-center">
                 <div
@@ -834,7 +861,7 @@ export default function DashboardPage() {
                       <p className="text-2xl font-bold text-white">
                         {matchRate !== null ? `${matchRate.toFixed(1)}%` : "--"}
                       </p>
-                      <p className="text-[10px] text-slate-500">Match rate</p>
+                      <p className="text-xs text-slate-400">Match rate</p>
                     </div>
                   </div>
                 </div>
@@ -847,10 +874,10 @@ export default function DashboardPage() {
                 ].map((item) => (
                   <div key={item.label} className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <span className={`h-2 w-2 rounded-full ${item.color}`} />
-                      <span className="text-xs text-slate-400">{item.label}</span>
+                      <span className={`h-2.5 w-2.5 rounded-full ${item.color}`} />
+                      <span className="text-[15px] text-slate-300">{item.label}</span>
                     </div>
-                    <span className="text-xs font-semibold text-white">
+                    <span className="text-[15px] font-semibold text-white">
                       {face ? fmt(item.value) : "--"}
                     </span>
                   </div>
@@ -862,25 +889,25 @@ export default function DashboardPage() {
           <div className={`${card} mt-6 overflow-hidden`}>
             <div className="flex items-center justify-between border-b border-slate-800 p-5">
               <div>
-                <h2 className="text-[26px] font-semibold text-white">
+                <h2 className="text-[28px] font-semibold text-white">
                   Recent Recognition Activity
                 </h2>
-                <p className="mt-1 text-xs text-slate-500">Latest saved face snapshots</p>
+                <p className="mt-1 text-sm text-slate-400">Latest saved face snapshots</p>
               </div>
               <Link
                 href={`${FACE_PATH}/history`}
-                className="text-xs text-blue-400 hover:text-blue-300"
+                className="text-[15px] text-blue-400 hover:text-blue-300"
               >
                 View All →
               </Link>
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-[#0b1425] text-xs text-slate-500">
+              <table className="w-full text-left text-base">
+                <thead className="bg-[#0b1425] text-slate-400">
                   <tr>
                     {["Person", "Time", "Source", "Similarity", "Status"].map((h) => (
-                      <th key={h} className="px-5 py-4 text-[16px] font-medium">
+                      <th key={h} className="px-5 py-4 text-[17px] font-medium">
                         {h}
                       </th>
                     ))}
@@ -889,7 +916,7 @@ export default function DashboardPage() {
                 <tbody className="divide-y divide-slate-800">
                   {!face || face.recent.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="p-8 text-center text-slate-500">
+                      <td colSpan={5} className="p-8 text-center text-[15px] text-slate-500">
                         {face ? "No activity in the last 24 hours." : "Loading..."}
                       </td>
                     </tr>
@@ -903,32 +930,32 @@ export default function DashboardPage() {
                               <img
                                 src={sightingImageUrl(a.id)}
                                 alt={a.name}
-                                className="h-9 w-9 rounded-full bg-[#0b1425] object-cover"
+                                className="h-10 w-10 rounded-full bg-[#0b1425] object-cover"
                               />
                               <div>
-                                <p className="text-[18px] font-medium text-white">
+                                <p className="text-[19px] font-medium text-white">
                                   {isUnknown ? "Unknown Person" : a.name}
                                 </p>
                                 {!isUnknown && (
-                                  <p className="font-mono text-[14px] text-slate-500">
+                                  <p className="font-mono text-[15px] text-slate-400">
                                     {a.employeeId}
                                   </p>
                                 )}
                               </div>
                             </div>
                           </td>
-                          <td className="px-5 py-4 text-[16px] text-slate-400">
+                          <td className="px-5 py-4 text-[17px] text-slate-300">
                             {timeOf(a.seenAt)}
                           </td>
-                          <td className="px-5 py-4 text-[16px] text-slate-400">
+                          <td className="px-5 py-4 text-[17px] text-slate-300">
                             {a.source}
                           </td>
-                          <td className="px-5 py-4 text-[16px] text-slate-400">
+                          <td className="px-5 py-4 text-[17px] text-slate-300">
                             {(a.similarity * 100).toFixed(1)}%
                           </td>
                           <td className="px-5 py-4">
                             <span
-                              className={`rounded-full px-3 py-1 text-xs ${
+                              className={`rounded-full px-3.5 py-1 text-sm ${
                                 isUnknown
                                   ? "bg-amber-500/10 text-amber-400"
                                   : "bg-emerald-500/10 text-emerald-400"
@@ -973,10 +1000,10 @@ export default function DashboardPage() {
           </div>
 
           <div className={`${card} mt-6 p-6`}>
-            <h2 className="text-[20px] font-semibold text-white">
+            <h2 className="text-[22px] font-semibold text-white">
               Phone Detection Activity
             </h2>
-            <p className="mt-1 text-sm text-slate-400">Snapshots saved per hour</p>
+            <p className="mt-1 text-[15px] text-slate-400">Snapshots saved per hour</p>
             <div className="mt-8">
               <HourlyChart
                 hours={phoneHours}
@@ -994,19 +1021,19 @@ export default function DashboardPage() {
 
           <div className={`${card} mt-6 p-6`}>
             <div className="flex items-center justify-between">
-              <h2 className="text-[20px] font-semibold text-white">
+              <h2 className="text-[22px] font-semibold text-white">
                 Recent phone snapshots
               </h2>
               <Link
                 href={PHONE_PATH}
-                className="text-xs text-blue-400 hover:text-blue-300"
+                className="text-[15px] text-blue-400 hover:text-blue-300"
               >
                 Open Phone Detection →
               </Link>
             </div>
 
             {!phone || phone.recent.length === 0 ? (
-              <p className="mt-4 text-slate-500">
+              <p className="mt-4 text-[15px] text-slate-500">
                 {phone ? "No phone detections in the last 24 hours." : "Loading..."}
               </p>
             ) : (
@@ -1020,9 +1047,9 @@ export default function DashboardPage() {
                       src={phoneSnapshotUrl(s.fileName)}
                       alt="Phone snapshot"
                       loading="lazy"
-                      className="h-32 w-full object-cover"
+                      className="h-36 w-full object-cover"
                     />
-                    <p className="p-2 text-xs text-slate-400">{timeOf(s.capturedAt)}</p>
+                    <p className="p-2.5 text-sm text-slate-300">{timeOf(s.capturedAt)}</p>
                   </div>
                 ))}
               </div>
@@ -1058,7 +1085,7 @@ export default function DashboardPage() {
           </div>
 
           {!demo && traffic?.message && (
-            <p className="mt-5 rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-300">
+            <p className="mt-5 rounded-md border border-amber-500/30 bg-amber-500/10 p-3.5 text-[15px] text-amber-300">
               {traffic.message}
             </p>
           )}
@@ -1067,9 +1094,9 @@ export default function DashboardPage() {
             {/* Left column */}
             <div className="space-y-6 xl:col-span-2">
               <div className={`${card} p-6`}>
-                <h2 className="text-[20px] font-semibold text-white">
+                <h2 className="text-[22px] font-semibold text-white">
                   Traffic Management activity{" "}
-                  <span className="text-sm font-normal text-slate-400">
+                  <span className="text-[15px] font-normal text-slate-400">
                     · detections per hour
                   </span>
                 </h2>
@@ -1098,21 +1125,21 @@ export default function DashboardPage() {
               </div>
 
               <div id="traffic-recent" className={`${card} p-6`}>
-                <h2 className="text-[20px] font-semibold text-white">
+                <h2 className="text-[22px] font-semibold text-white">
                   Recent Traffic Management activity
                 </h2>
 
-                <div className="mt-4 flex flex-wrap items-center gap-2">
+                <div className="mt-4 flex flex-wrap items-center gap-2.5">
                   <button
                     onClick={() => setDemo(makeDemoTraffic())}
-                    className="rounded-lg border border-slate-700 bg-[#0e182b] px-4 py-2 text-sm text-slate-200 hover:bg-slate-800/60"
+                    className="rounded-lg border border-slate-700 bg-[#0e182b] px-4 py-2 text-[15px] text-slate-200 hover:bg-slate-800/60"
                   >
                     Simulate activity (demo)
                   </button>
                   {demo && (
                     <button
                       onClick={() => setDemo(null)}
-                      className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-400 hover:text-white"
+                      className="rounded-lg border border-slate-700 px-4 py-2 text-[15px] text-slate-400 hover:text-white"
                     >
                       Clear demo
                     </button>
@@ -1120,13 +1147,13 @@ export default function DashboardPage() {
                 </div>
 
                 {demo && (
-                  <p className="mt-3 text-xs text-amber-300">
+                  <p className="mt-3 text-sm text-amber-300">
                     Showing demo data, not live traffic.
                   </p>
                 )}
 
                 {!tv || tv.events.length === 0 ? (
-                  <p className="mt-6 text-slate-500">
+                  <p className="mt-6 text-[15px] text-slate-500">
                     {tv ? "No activity yet." : "Loading..."}
                   </p>
                 ) : (
@@ -1134,17 +1161,17 @@ export default function DashboardPage() {
                     {tv.events.map((e) => (
                       <div
                         key={e.id}
-                        className="flex items-start justify-between gap-3 py-3"
+                        className="flex items-start justify-between gap-3 py-3.5"
                       >
                         <div>
-                          <p className="text-sm font-medium text-white">{e.detail}</p>
-                          <p className="text-xs text-slate-500">
+                          <p className="text-[16px] font-medium text-white">{e.detail}</p>
+                          <p className="text-sm text-slate-400">
                             {e.id} · vehicle #{e.trackId}
                           </p>
                         </div>
                         <div className="flex flex-col items-end gap-1">
                           <span
-                            className={`rounded-full px-3 py-1 text-xs ${
+                            className={`rounded-full px-3 py-1 text-xs font-medium ${
                               e.kind === "speed"
                                 ? "bg-amber-500/10 text-amber-400"
                                 : "bg-blue-500/10 text-blue-400"
@@ -1153,7 +1180,7 @@ export default function DashboardPage() {
                             {e.kind === "speed" ? "Speeding" : "Lane change"}
                           </span>
                           {e.when && (
-                            <span className="text-xs text-slate-500">{e.when}</span>
+                            <span className="text-xs text-slate-400">{e.when}</span>
                           )}
                         </div>
                       </div>
@@ -1166,8 +1193,8 @@ export default function DashboardPage() {
             {/* Right column */}
             <div className="space-y-6">
               <div className={`${card} p-5`}>
-                <h2 className="text-[20px] font-semibold text-white">Model status</h2>
-                <div className="mt-3 divide-y divide-slate-800 text-sm">
+                <h2 className="text-[22px] font-semibold text-white">Model status</h2>
+                <div className="mt-3 divide-y divide-slate-800 text-[15px]">
                   <div className="flex items-center justify-between py-3">
                     <span className="text-slate-300">Status</span>
                     <StatusPill status={modelStatus("traffic")} />
@@ -1199,13 +1226,13 @@ export default function DashboardPage() {
                 <div className="mt-4 flex flex-wrap gap-2">
                   <Link
                     href={TRAFFIC_PATH}
-                    className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500"
+                    className="rounded-lg bg-blue-600 px-4 py-2 text-[15px] font-medium text-white hover:bg-blue-500"
                   >
                     Open Traffic Management
                   </Link>
                   <Link
                     href={SETTINGS_PATH}
-                    className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-200 hover:bg-slate-800/60"
+                    className="rounded-lg border border-slate-700 px-4 py-2 text-[15px] text-slate-200 hover:bg-slate-800/60"
                   >
                     Model settings
                   </Link>
@@ -1215,7 +1242,7 @@ export default function DashboardPage() {
                         .getElementById("traffic-recent")
                         ?.scrollIntoView({ behavior: "smooth", block: "start" })
                     }
-                    className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-200 hover:bg-slate-800/60"
+                    className="rounded-lg border border-slate-700 px-4 py-2 text-[15px] text-slate-200 hover:bg-slate-800/60"
                   >
                     Evidence ({tv?.evidence ?? 0})
                   </button>
@@ -1223,13 +1250,13 @@ export default function DashboardPage() {
               </div>
 
               <div className={`${card} p-5`}>
-                <h2 className="text-[20px] font-semibold text-white">
+                <h2 className="text-[22px] font-semibold text-white">
                   Cameras running this model
                 </h2>
                 {!data ? (
-                  <p className="mt-4 text-slate-500">Loading...</p>
+                  <p className="mt-4 text-[15px] text-slate-500">Loading...</p>
                 ) : trafficCameras.length === 0 ? (
-                  <p className="mt-4 text-slate-500">No cameras use this model yet.</p>
+                  <p className="mt-4 text-[15px] text-slate-500">No cameras use this model yet.</p>
                 ) : (
                   <div className="mt-3 divide-y divide-slate-800">
                     {trafficCameras.map((c) => (
@@ -1238,8 +1265,8 @@ export default function DashboardPage() {
                         className="flex items-start justify-between gap-3 py-3"
                       >
                         <div>
-                          <p className="font-medium text-white">{c.name}</p>
-                          <p className="text-sm text-slate-500">
+                          <p className="text-[16px] font-medium text-white">{c.name}</p>
+                          <p className="text-sm text-slate-400">
                             {[
                               trafficCameras.length === 1 && tv
                                 ? `${tv.violations} events`
@@ -1252,7 +1279,7 @@ export default function DashboardPage() {
                           </p>
                         </div>
                         <span
-                          className={`rounded-full px-3 py-1 text-xs ${
+                          className={`rounded-full px-3 py-1 text-xs font-medium ${
                             c.online
                               ? "bg-emerald-500/10 text-emerald-400"
                               : "bg-red-500/10 text-red-400"
@@ -1267,14 +1294,14 @@ export default function DashboardPage() {
               </div>
 
               <div className={`${card} p-5`}>
-                <h2 className="text-[20px] font-semibold text-white">Violations</h2>
-                <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                <h2 className="text-[22px] font-semibold text-white">Violations</h2>
+                <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
                   <div
                     className="h-full rounded-full bg-red-400"
                     style={{ width: `${violationRate ?? 0}%` }}
                   />
                 </div>
-                <div className="mt-3 divide-y divide-slate-800 text-sm">
+                <div className="mt-3 divide-y divide-slate-800 text-[15px]">
                   {[
                     { label: "Violations", value: tv?.violations },
                     {
@@ -1296,7 +1323,7 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <p className="mt-5 text-xs text-slate-500">
+          <p className="mt-5 text-sm text-slate-400">
             Totals come from the running analysis and reset when a new analysis starts
             or the API restarts. The chart covers the last 24 hours since the API started.
           </p>

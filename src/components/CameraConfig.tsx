@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { MODELS, ModelId, useEnabledModels } from "../lib/models";
-import { Camera, CAMERAS_KEY, withLogin } from "../lib/cameras";
+import { Camera, withLogin } from "../lib/cameras";
 import {
   DEFAULT_TRAFFIC,
   MODE_HELP,
@@ -17,6 +17,7 @@ import {
   validateTraffic,
   findTrafficId,
 } from "../lib/traffic";
+import { CameraRecord, errorMessage, getCameras, syncCamerasWithResult } from "../lib/setup/api";
 import MultiLiveStream from "./MultiLiveStream";
 
 const API = process.env.NEXT_PUBLIC_API_URL;
@@ -33,6 +34,72 @@ type TestResult = {
   error?: string | null;
 };
 
+// ---------------------------------------------------------------
+// Backend <-> UI mapping. The backend (App_Data/cameras.json) is the only store.
+// ---------------------------------------------------------------
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** Removes "user:pass@" from a stream URL (the login is re-added by withLogin when needed). */
+const stripLogin = (url: string) => url.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/@\s]*@/i, "$1");
+
+function fromBackend(r: CameraRecord): Camera {
+  const username = typeof r.username === "string" ? r.username : "";
+  const password = typeof r.password === "string" ? r.password : "";
+  const raw = Array.isArray(r.modules) ? r.modules : (r.models ?? []);
+  // the server only knows the module as "traffic"
+  const modules = raw.map((m) => (String(m) === TRAFFIC_BACKEND_ID ? TRAFFIC_ID : String(m))) as ModelId[];
+  return {
+    id: r.id ?? crypto.randomUUID(),
+    name: r.name,
+    location: r.location,
+    // when a login is stored separately the URL is shown without it
+    url: username ? stripLogin(r.url) : r.url,
+    username,
+    password,
+    modules,
+    traffic: isRecord(r.traffic) ? (r.traffic as unknown as TrafficSettings) : undefined,
+    status: "unknown",
+  };
+}
+
+function toBackend(c: Camera): CameraRecord {
+  const modules = c.modules.map((m) => (m === TRAFFIC_ID ? TRAFFIC_BACKEND_ID : m));
+  return {
+    id: c.id,
+    name: c.name,
+    location: c.location,
+    url: withLogin(c),
+    username: c.username,
+    password: c.password,
+    models: modules as ModelId[],
+    modules,
+    traffic: c.modules.includes(TRAFFIC_ID as ModelId) ? (c.traffic ?? DEFAULT_TRAFFIC) : null,
+  };
+}
+
+const loadFromBackend = async (): Promise<Camera[]> => (await getCameras()).map(fromBackend);
+
+/** Backend list + the live-only state (status, size, last check) we already know for the same camera. */
+function reconcile(known: Camera[], backend: Camera[]): Camera[] {
+  const byId = new Map(known.map((c) => [c.id, c]));
+  return backend.map((b) => {
+    const p = byId.get(b.id);
+    return p && p.url === b.url
+      ? { ...b, status: p.status, width: p.width, height: p.height, checkedAt: p.checkedAt, error: p.error }
+      : b;
+  });
+}
+
+type MutationResult = {
+  error: string | null; // the request itself failed
+  rejected: string[]; // reasons reported by the server
+  dropped: Camera[]; // sent, but not present after reloading
+  after: Camera[]; // what the backend holds now
+};
+
+// ---------------------------------------------------------------
+// Card video
+// ---------------------------------------------------------------
 function CardVideo({
   camera,
   paused,
@@ -65,8 +132,6 @@ function CardVideo({
 }
 
 type Filter = "all" | "online" | "offline";
-
-const STORAGE_KEY = CAMERAS_KEY;
 
 // force = true when a person pressed a button (it tries again right away).
 // force = false for automatic checks (they respect the backend's pause).
@@ -364,7 +429,8 @@ function CameraForm({
 }: {
   initial: Camera | null;
   enabled: ModelId[];
-  onSave: (camera: Camera, preview?: string) => void;
+  /** Resolves to an error message (the form stays open and shows it) or null when saved. */
+  onSave: (camera: Camera, preview?: string) => Promise<string | null>;
   onClose: () => void;
 }) {
   const [form, setForm] = useState<Camera>(
@@ -381,6 +447,7 @@ function CameraForm({
   );
   const [error, setError] = useState("");
   const [testing, setTesting] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<TestResult | null>(null);
 
   const set = <K extends keyof Camera>(key: K, value: Camera[K]) =>
@@ -411,7 +478,8 @@ function CameraForm({
     setTesting(false);
   };
 
-  const save = () => {
+  const save = async () => {
+    if (saving) return;
     if (!form.name.trim() || !form.location.trim() || !form.url.trim()) {
       setError("Camera name, location and stream URL are required.");
       return;
@@ -447,7 +515,15 @@ function CameraForm({
           }
         : {}),
     };
-    onSave(camera, result?.preview ?? undefined);
+
+    setError("");
+    setSaving(true);
+    const problem = await onSave(camera, result?.preview ?? undefined);
+    if (problem) {
+      setError(problem);
+      setSaving(false);
+    }
+    // on success the page closes this form
   };
 
   // Drawn straight into <body>, so the page's header and sidebar can never sit on top of it
@@ -456,7 +532,7 @@ function CameraForm({
   return createPortal(
     <div
       className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
+      onClick={(e) => e.target === e.currentTarget && !saving && onClose()}
     >
       <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-xl border border-slate-700 bg-[#0f1a2f] p-6">
         <div className="mb-5 flex items-start justify-between">
@@ -468,7 +544,7 @@ function CameraForm({
               Configure the connection and choose which modules run on this camera.
             </p>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white" aria-label="Close">
+          <button onClick={onClose} disabled={saving} className="text-slate-400 hover:text-white disabled:opacity-50" aria-label="Close">
             ✕
           </button>
         </div>
@@ -570,11 +646,15 @@ function CameraForm({
         )}
 
         <div className="mt-6 flex justify-end gap-3 border-t border-slate-800 pt-4">
-          <button onClick={onClose} className="px-3 py-2 text-xs text-slate-400 hover:text-white">
+          <button onClick={onClose} disabled={saving} className="px-3 py-2 text-xs text-slate-400 hover:text-white disabled:opacity-50">
             Cancel
           </button>
-          <button onClick={save} className="rounded-md bg-blue-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-blue-500">
-            {initial ? "Update Camera" : "Add Camera"}
+          <button
+            onClick={() => void save()}
+            disabled={saving}
+            className="rounded-md bg-blue-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-60"
+          >
+            {saving ? "Saving…" : initial ? "Update Camera" : "Add Camera"}
           </button>
         </div>
       </div>
@@ -693,59 +773,85 @@ export default function CameraConfig() {
   const { enabled } = useEnabledModels();
 
   const [cameras, setCameras] = useState<Camera[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const camerasRef = useRef<Camera[]>([]); // always the latest list, readable inside async code
+  const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
+  const [loadError, setLoadError] = useState("");
+  const [notice, setNotice] = useState<{ tone: "error" | "warn"; text: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+
   const [filter, setFilter] = useState<Filter>("all");
   const [editing, setEditing] = useState<Camera | "new" | null>(null);
   const [openId, setOpenId] = useState<string | null>(null); // the card showing its live view
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const [testing, setTesting] = useState<string[]>([]);
 
-  // Load and save (browser storage for now; see the notes about a database)
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) setCameras(JSON.parse(raw));
-    } catch {
-      // ignore a broken saved value
-    }
-    setLoaded(true);
+  const applyCameras = useCallback((list: Camera[]) => {
+    camerasRef.current = list;
+    setCameras(list);
   }, []);
 
-  useEffect(() => {
-    if (!loaded) return;
+  // The backend is the only store: read it on open (and on Retry). Nothing is written back from here.
+  const load = useCallback(async () => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(cameras));
-    } catch {
-      // storage can be unavailable
+      const list = await loadFromBackend();
+      applyCameras(reconcile(camerasRef.current, list));
+      setPhase("ready");
+    } catch (e) {
+      setLoadError(errorMessage(e));
+      setPhase("error");
     }
-  }, [cameras, loaded]);
+  }, [applyCameras]);
 
-  // Send the list (including the Traffic settings) to the backend monitor
   useEffect(() => {
-    if (!loaded) return;
-    fetch(`${API}/api/CameraMonitor/sync`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(
-        cameras.map((c) => ({
-          id: c.id,
-          name: c.name,
-          location: c.location,
-          url: withLogin(c),
-          // the server only knows the module as "traffic"
-          modules: c.modules.map((m) => (m === TRAFFIC_ID ? TRAFFIC_BACKEND_ID : m)),
-          traffic: c.modules.includes(TRAFFIC_ID as ModelId) ? c.traffic ?? DEFAULT_TRAFFIC : null,
-        }))
-      ),
-    })
-      .then((r) => {
-        if (!r.ok) console.error("camera sync failed:", r.status);
-      })
-      .catch((e) => console.error("camera sync error:", e));
-  }, [cameras, loaded]);
+    void load();
+  }, [load]);
+
+  const retry = () => {
+    setPhase("loading");
+    void load();
+  };
+
+  /**
+   * The only write path. Re-reads the backend, applies one change to that fresh list (so edits made on
+   * /settings/cameras are never overwritten), syncs, then reloads what the server really kept.
+   */
+  const mutate = async (apply: (fresh: Camera[]) => Camera[]): Promise<MutationResult> => {
+    if (savingRef.current) {
+      return { error: "Another change is still being saved. Try again in a moment.", rejected: [], dropped: [], after: camerasRef.current };
+    }
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      const fresh = reconcile(camerasRef.current, await loadFromBackend());
+      const next = apply(fresh);
+      const { rejected } = await syncCamerasWithResult(next.map(toBackend));
+      const after = reconcile(next, await loadFromBackend());
+      applyCameras(after);
+      const dropped = next.filter((c) => !after.some((a) => a.id === c.id));
+      return { error: null, rejected, dropped, after };
+    } catch (e) {
+      // show what the server really has, so a failed change never lingers on screen
+      try {
+        applyCameras(reconcile(camerasRef.current, await loadFromBackend()));
+      } catch {
+        /* keep the current view */
+      }
+      return { error: errorMessage(e), rejected: [], dropped: [], after: camerasRef.current };
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
+
+  const report = (r: MutationResult) => {
+    const lines = r.rejected.length ? r.rejected : r.dropped.map((c) => `"${c.name}" was not stored by the server.`);
+    if (r.error) setNotice({ tone: "error", text: r.error });
+    else if (lines.length) setNotice({ tone: "warn", text: `The server did not accept: ${lines.join(" · ")}` });
+  };
 
   const update = (id: string, change: Partial<Camera>) =>
-    setCameras((list) => list.map((c) => (c.id === id ? { ...c, ...change } : c)));
+    applyCameras(camerasRef.current.map((c) => (c.id === id ? { ...c, ...change } : c)));
 
   const testOne = async (camera: Camera, force = true) => {
     setTesting((t) => [...t, camera.id]);
@@ -763,13 +869,13 @@ export default function CameraConfig() {
 
   // One at a time: IP cameras only allow a few connections
   const testAll = async (force = true) => {
-    for (const camera of cameras) await testOne(camera, force);
+    for (const camera of camerasRef.current) await testOne(camera, force);
   };
 
   const autoTested = useRef(false);
 
   useEffect(() => {
-    if (!loaded || autoTested.current || cameras.length === 0) return;
+    if (phase !== "ready" || autoTested.current || cameras.length === 0) return;
     // flag is set inside the timeout so React Strict Mode's double-run
     // (which clears the first timeout) doesn't cancel the test for good
     const t = setTimeout(() => {
@@ -777,28 +883,40 @@ export default function CameraConfig() {
       void testAll(false); // automatic check: respects the backend's pause
     }, 0);
     return () => clearTimeout(t);
-  }, [loaded, cameras]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [phase, cameras]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const save = (camera: Camera, preview?: string) => {
-    setCameras((list) =>
-      list.some((c) => c.id === camera.id)
-        ? list.map((c) => (c.id === camera.id ? camera : c))
-        : [...list, camera]
+  const save = async (camera: Camera, preview?: string): Promise<string | null> => {
+    setNotice(null);
+    const r = await mutate((fresh) =>
+      fresh.some((c) => c.id === camera.id) ? fresh.map((c) => (c.id === camera.id ? camera : c)) : [...fresh, camera]
     );
+    if (r.error) return r.error;
+    if (r.dropped.some((c) => c.id === camera.id)) {
+      return r.rejected.length ? r.rejected.join(" · ") : "The server did not accept this camera.";
+    }
+    report({ ...r, dropped: [] }); // other cameras the server refused (if any)
     if (preview) setPreviews((p) => ({ ...p, [camera.id]: preview }));
     setEditing(null);
+    return null;
   };
 
-  const remove = (camera: Camera) => {
+  const remove = async (camera: Camera) => {
     if (!window.confirm(`Delete "${camera.name}"?`)) return;
-    setCameras((list) => list.filter((c) => c.id !== camera.id));
-    if (openId === camera.id) setOpenId(null);
+    setNotice(null);
+    const r = await mutate((fresh) => fresh.filter((c) => c.id !== camera.id));
+    if (!r.error && r.after.some((c) => c.id === camera.id)) {
+      setNotice({ tone: "error", text: `"${camera.name}" could not be deleted on the server.` });
+      return;
+    }
+    report(r);
+    if (!r.error && openId === camera.id) setOpenId(null);
   };
 
   const online = cameras.filter((c) => c.status === "online").length;
   const offline = cameras.filter((c) => c.status === "offline").length;
   const shown = cameras.filter((c) => filter === "all" || c.status === filter);
   const openCamera = cameras.find((c) => c.id === openId) ?? null;
+  const ready = phase === "ready";
 
   const tab = (id: Filter, label: string) => (
     <button
@@ -828,7 +946,7 @@ export default function CameraConfig() {
             {tab("online", `Online (${online})`)}
             {tab("offline", `Offline (${offline})`)}
           </div>
-          {cameras.length > 0 && (
+          {ready && cameras.length > 0 && (
             <button
               onClick={() => testAll(true)}
               disabled={testing.length > 0}
@@ -839,14 +957,45 @@ export default function CameraConfig() {
           )}
           <button
             onClick={() => setEditing("new")}
-            className="rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold hover:bg-blue-500"
+            disabled={!ready || saving}
+            className="rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold hover:bg-blue-500 disabled:opacity-50"
           >
             + Add Camera
           </button>
         </div>
       </div>
 
-      {shown.length === 0 ? (
+      {notice && (
+        <div
+          role="alert"
+          className={`mb-5 flex items-start justify-between gap-4 rounded-lg border p-3 text-xs ${
+            notice.tone === "error"
+              ? "border-red-500/30 bg-red-500/10 text-red-300"
+              : "border-amber-500/30 bg-amber-500/10 text-amber-300"
+          }`}
+        >
+          <span>{notice.text}</span>
+          <button onClick={() => setNotice(null)} aria-label="Dismiss" className="text-slate-300 hover:text-white">
+            ✕
+          </button>
+        </div>
+      )}
+
+      {saving && <p className="mb-4 text-xs text-slate-400">Saving to the server…</p>}
+
+      {phase === "loading" ? (
+        <div className="rounded-xl border border-slate-800 bg-[#101b2e] p-12 text-center">
+          <p className="text-sm text-slate-400">Loading cameras…</p>
+        </div>
+      ) : phase === "error" ? (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-12 text-center">
+          <p className="text-sm font-semibold text-red-300">Could not load the cameras</p>
+          <p className="mt-2 text-xs text-slate-400">{loadError}</p>
+          <button onClick={retry} className="mt-5 rounded-md border border-slate-600 px-4 py-2 text-xs font-semibold text-slate-200 hover:border-slate-400">
+            ⟳ Retry
+          </button>
+        </div>
+      ) : shown.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-700 bg-[#101b2e] p-12 text-center">
           <p className="text-sm font-semibold">
             {cameras.length === 0 ? "No cameras yet" : "No cameras match this filter"}
@@ -913,8 +1062,8 @@ export default function CameraConfig() {
                       <p className="mt-1 truncate text-sm text-slate-400">📍 {c.location}</p>
                     </div>
                     <div className="flex gap-3 text-lg text-slate-400">
-                      <button onClick={() => setEditing(c)} className="hover:text-white" title="Edit" aria-label="Edit camera">✎</button>
-                      <button onClick={() => remove(c)} className="hover:text-red-400" title="Delete" aria-label="Delete camera">🗑</button>
+                      <button onClick={() => setEditing(c)} disabled={saving} className="hover:text-white disabled:opacity-50" title="Edit" aria-label="Edit camera">✎</button>
+                      <button onClick={() => void remove(c)} disabled={saving} className="hover:text-red-400 disabled:opacity-50" title="Delete" aria-label="Delete camera">🗑</button>
                     </div>
                   </div>
 
