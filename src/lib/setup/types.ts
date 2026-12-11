@@ -73,7 +73,16 @@ export interface Company {
   contactEmail: string;
   contactPhone: string;
 }
-export interface PurchaseInfo { models: ModelId[]; plan: Plan; paid: boolean }
+export interface PurchaseInfo {
+  models: ModelId[];            // paid-for models (before payment: the current selection)
+  plan: Plan;
+  paid: boolean;
+  pendingModels: ModelId[];     // add-ons chosen after payment, waiting to be paid
+  note: string;                 // optional message for the super admin
+  paidAt: string | null;
+  expiresAt: string | null;     // earliest expiry
+  modelExpiresAt: Partial<Record<ModelId, string>>;
+}
 export interface AlertSettings { emails: string[]; phoneAlertSeconds: number; notifyOnUnknownFaces: boolean }
 export interface StepStatus { slug: StepSlug; done: boolean; required: boolean }
 
@@ -84,10 +93,14 @@ export interface SetupState {
   company: Company | null;
   purchase: PurchaseInfo | null;
   alerts: AlertSettings | null;
+  /** Models the user switched on. null = backend did not send it, which means "all purchased models". */
+  enabledModels: ModelId[] | null;
   steps: StepStatus[];
   missing: StepSlug[];
   cameraCount: number;
   peopleCount: number;
+  /** Cameras if the backend includes them in /api/setup, otherwise []. The camera list itself comes from GET /api/Cameras. */
+  cameras: Camera[];
 }
 
 export const EMPTY_STATE: SetupState = {
@@ -96,10 +109,12 @@ export const EMPTY_STATE: SetupState = {
   company: null,
   purchase: null,
   alerts: null,
+  enabledModels: null,
   steps: [],
   missing: [],
   cameraCount: 0,
   peopleCount: 0,
+  cameras: [],
 };
 
 export interface Camera {
@@ -118,3 +133,26 @@ export interface BulkRow {
   warnings: string[];
   message?: string;
 }
+
+/**
+ * Dashboard route for each model module. These match the sidebar MODULES hrefs.
+ * The sidebar filter, the route guard, the dashboard links and the cameras selector all read this one map.
+ */
+export const MODULE_ROUTES: Record<ModelId, string> = {
+  face: "/facerecognition",
+  phone: "/phone-detection",
+  traffic: "/Traffic-Management",
+};
+
+/** Which model owns this path (e.g. "/traffic-management/live" -> "traffic"), or null for non-module pages. Case-insensitive. */
+export function modelForPath(path: string): ModelId | null {
+  const p = path.toLowerCase();
+  for (const [id, route] of Object.entries(MODULE_ROUTES) as [ModelId, string][]) {
+    const r = route.toLowerCase();
+    if (p === r || p.startsWith(r + "/")) return id;
+  }
+  return null;
+}
+
+export const INDUSTRIES = ["Manufacturing", "Retail", "Healthcare", "Education", "Logistics", "Hospitality", "Banking & Finance", "Real Estate", "Other"];
+export const COMPANY_SIZES = ["1-10", "11-50", "51-200", "201-500", "501-1000", "1000+"];

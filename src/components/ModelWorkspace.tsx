@@ -292,21 +292,35 @@ export default function ModelWorkspace({
         subtitle={subtitle}
       />
 
-      <div className="relative">
+      <div className="mw-text relative flex flex-1 flex-col">
+        <style>{`
+          .mw-text .text-\\[10px\\],
+          .mw-text .text-\\[11px\\],
+          .mw-text .text-\\[12px\\],
+          .mw-text .text-xs { font-size: 1.2125rem !important; line-height: 1.5 !important; }
+          .mw-text .text-\\[13px\\],
+          .mw-text .text-sm { font-size: 1.33375rem !important; line-height: 1.54 !important; }
+          .mw-text .mw-tabs button {
+            font-size: 1.151875rem !important;
+            gap: 0.375rem;
+            padding-left: 0.5rem;
+            padding-right: 0.5rem;
+          }
+        `}</style>
 
-        <div className="relative grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="relative grid flex-1 grid-cols-1 gap-5 lg:grid-cols-12">
           {/* ============================================================ */}
           {/* LEFT: control & input studio                                  */}
           {/* ============================================================ */}
-          <aside className="lg:col-span-5">
-            <div className={`${glass} flex h-full flex-col p-4 sm:p-5`}>
-              <div className="mb-5">
-                <h2 className="text-base font-semibold text-white">Input studio</h2>
-                <p className="mt-0.5 text-sm text-slate-400">Choose a source, then run the selected models.</p>
+          <aside className="flex lg:col-span-5">
+            <div className={`${glass} flex w-full flex-col p-5`}>
+              <div className="mb-4">
+                <h2 className="text-2xl font-semibold text-white">Input studio</h2>
+                <p className="mt-1 text-sm text-slate-400">Choose a source, then run the selected models.</p>
               </div>
 
               {/* Source tabs */}
-              <div className="flex gap-1 rounded-xl border border-[#1e2a47] bg-[#0a1020] p-1">
+              <div className="mw-tabs flex gap-1.5 rounded-xl border border-[#1e2a47] bg-[#0a1020] p-1.5">
                 {SOURCES.map((s) => {
                   const Icon = s.icon;
                   return (
@@ -325,8 +339,8 @@ export default function ModelWorkspace({
 
               {/* Models running on this source */}
               <div className="mt-5">
-                <p className={`${sectionLabel} mb-2`}>Models</p>
-                <div className="flex flex-wrap items-center gap-2">
+                <p className={`${sectionLabel} mb-2.5`}>Models</p>
+                <div className="flex flex-wrap items-center gap-2.5">
                   {modelChips.map((m) => {
                     const locked = m.id === primary;
                     const on = has(m.id);
@@ -351,7 +365,7 @@ export default function ModelWorkspace({
                 {source === "live" && (
                   <div className="space-y-4">
                     <div>
-                      <p className={`${sectionLabel} mb-2`}>Camera</p>
+                      <p className={`${sectionLabel} mb-2.5`}>Camera</p>
                       <CameraPicker
                         model={primary}
                         selectedId={camera?.id ?? ""}
@@ -362,11 +376,11 @@ export default function ModelWorkspace({
                         }}
                       />
                     </div>
-                    <div className={`${innerCard} p-3.5`}>
+                    <div className={`${innerCard} p-4`}>
                       <p className="text-sm font-medium text-white">
                         {camera?.name ?? (liveUrl ? "Custom stream URL" : "No stream selected")}
                       </p>
-                      <p className="mt-0.5 text-xs text-slate-500">
+                      <p className="mt-0.5 text-xs text-slate-400">
                         {hasCameraSource
                           ? "Pick another camera or paste a URL in the viewport."
                           : "Pick a camera, or paste a stream URL in the viewport."}
@@ -394,17 +408,17 @@ export default function ModelWorkspace({
                               : "border-[#2a3b63] bg-[#0b1425]/50 hover:border-blue-500/50 hover:bg-[#0b1425]"
                           }`}
                         >
-                          <span className="mb-4 grid h-11 w-11 place-items-center rounded-lg bg-[#16213a] text-slate-300">
+                          <span className="mb-3 grid h-12 w-12 place-items-center rounded-lg bg-[#16213a] text-slate-300">
                             {source === "image" ? <Upload className="h-5 w-5" /> : <Film className="h-5 w-5" />}
                           </span>
-                          <h3 className="relative text-base font-semibold text-white">
+                          <h3 className="relative text-2xl font-semibold text-white">
                             {dragOver
                               ? "Drop to load"
                               : source === "image"
                                 ? "Drop an image here"
                                 : "Drop a video here"}
                           </h3>
-                          <p className="relative mt-1 text-sm text-slate-400">or click to browse your files</p>
+                          <p className="relative mt-1.5 text-sm text-slate-400">or click to browse your files</p>
                           <p className="relative mt-1 text-xs text-slate-500">
                             {source === "image" ? "Up to 10 MB" : "Up to 100 MB"}
                           </p>
@@ -414,28 +428,28 @@ export default function ModelWorkspace({
                             onChange={handleFile}
                             className="hidden"
                           />
-                          <span className={`${btnPrimary} relative mt-5`}>Browse files</span>
+                          <span className={`${btnPrimary} relative mt-4`}>Browse files</span>
                         </label>
                       ) : (
                         <div
-                          className={`${innerCard} flex items-center gap-3 p-3.5 transition ${
+                          className={`${innerCard} flex items-center gap-4 p-4 transition ${
                             dragOver ? "border-blue-400 bg-blue-500/10" : ""
                           }`}
                         >
-                          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-emerald-500/10 text-emerald-400">
+                          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-emerald-500/10 text-emerald-400">
                             {source === "image" ? <ImageIcon className="h-5 w-5" /> : <Film className="h-5 w-5" />}
                           </span>
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-medium text-white">{file?.name}</p>
                             {file && (
-                              <p className="text-xs text-slate-400">
+                              <p className="mt-0.5 text-xs text-slate-400">
                                 {(file.size / (1024 * 1024)).toFixed(2)} MB · drop a file to replace
                               </p>
                             )}
                           </div>
                           <button
                             onClick={reset}
-                            className="grid h-8 w-8 place-items-center rounded-md text-slate-400 transition hover:bg-rose-500/10 hover:text-rose-400"
+                            className="grid h-9 w-9 place-items-center rounded-md text-slate-400 transition hover:bg-rose-500/10 hover:text-rose-400"
                             title="Remove file"
                             aria-label="Remove file"
                           >
@@ -482,23 +496,23 @@ export default function ModelWorkspace({
           {/* ============================================================ */}
           {/* RIGHT: viewport + results                                     */}
           {/* ============================================================ */}
-          <section className="space-y-6 lg:col-span-7">
-            <div className={`${glass} overflow-hidden`}>
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1e2a47] px-4 py-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="grid h-8 w-8 place-items-center rounded-lg border border-blue-500/30 bg-blue-500/10 text-blue-400">
+          <section className="flex flex-col gap-5 lg:col-span-7">
+            <div className={`${glass} flex flex-1 flex-col overflow-hidden`}>
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#1e2a47] px-5 py-3.5">
+                <div className="flex items-center gap-3">
+                  <span className="grid h-9 w-9 place-items-center rounded-lg border border-blue-500/30 bg-blue-500/10 text-blue-400">
                     <SourceIcon className="h-4 w-4" />
                   </span>
-                  <h2 className="text-sm font-semibold text-white">{viewportTitle}</h2>
+                  <h2 className="text-2xl font-semibold text-white">{viewportTitle}</h2>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2.5">
                   <StatusPill status={status} />
                 </div>
               </div>
 
               {/* Live */}
               {source === "live" && (
-                <div className="bg-[#0b1425] p-4 sm:p-5">
+                <div className="flex-1 bg-[#0b1425] p-5">
                   <div className={streamSkin}>
                     <MultiLiveStream
                       key={`${active.join(",")}-${camera?.id ?? "custom"}`}
@@ -546,8 +560,8 @@ export default function ModelWorkspace({
               )}
 
               {/* Legend + footer */}
-              <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 border-t border-[#1e2a47] px-4 py-3 text-xs text-slate-400">
-                <div className="flex flex-wrap gap-x-5 gap-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-[#1e2a47] px-5 py-3.5 text-xs text-slate-400">
+                <div className="flex flex-wrap gap-x-6 gap-y-2">
                   {has("face") && (
                     <>
                       <span className="flex items-center gap-2">
@@ -573,7 +587,7 @@ export default function ModelWorkspace({
                     </>
                   )}
                 </div>
-                <span className="text-slate-500">
+                <span>
                   {analysedAt && source !== "live" ? `Last run ${analysedAt}` : "No analysis run yet"}
                 </span>
               </div>
@@ -581,8 +595,8 @@ export default function ModelWorkspace({
 
             {/* Loading skeleton while an upload is being analysed */}
             {source !== "live" && loading && !hasResult && (
-              <div className={`${glass} p-4 sm:p-5`}>
-                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <div className={`${glass} p-5`}>
+                <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
                   {[0, 1, 2, 3].map((i) => (
                     <StatCard key={i} title="Analyzing" value="--" loading />
                   ))}
@@ -592,7 +606,7 @@ export default function ModelWorkspace({
 
             {/* Empty results card */}
             {source !== "live" && !loading && !hasResult && (
-              <div className={`${glass} p-4 sm:p-5`}>
+              <div className={`${glass} p-5`}>
                 <div className="rounded-xl border border-dashed border-[#243252]">
                   <EmptyState
                     icon={UserX}
@@ -605,14 +619,14 @@ export default function ModelWorkspace({
 
             {/* Results for uploads */}
             {source !== "live" && hasResult && (
-              <div className={`${glass} space-y-6 p-4 sm:p-5`}>
+              <div className={`${glass} space-y-5 p-5`}>
                 {seconds !== null && (
-                  <p className="text-sm text-slate-500">Finished in {seconds.toFixed(1)} s</p>
+                  <p className="text-sm text-slate-400">Finished in {seconds.toFixed(1)} s</p>
                 )}
 
                 {has("face") && !has("phone") && (faceImage || faceVideo) && (
                   <div>
-                    <h2 className="mb-3 text-lg font-semibold text-white">Face recognition</h2>
+                    <h2 className="mb-4 text-2xl font-semibold text-white">Face recognition</h2>
 
                     {faceImage &&
                       (faceImage.detections.length === 0 ? (
@@ -620,16 +634,16 @@ export default function ModelWorkspace({
                           <EmptyState icon={UserX} title="No faces were detected." />
                         </div>
                       ) : (
-                        <ul className="space-y-3">
+                        <ul className="space-y-4">
                           {faceImage.detections.map((d, i) => (
                             <li
                               key={i}
                               className={`${innerCard} p-4 transition hover:border-blue-500/40 hover:bg-white/[0.04]`}
                             >
-                              <div className="flex flex-wrap items-start justify-between gap-3">
-                                <div className="flex items-center gap-3">
+                              <div className="flex flex-wrap items-start justify-between gap-4">
+                                <div className="flex items-center gap-3.5">
                                   <span
-                                    className={`grid h-10 w-10 place-items-center rounded-lg ${
+                                    className={`grid h-11 w-11 place-items-center rounded-lg ${
                                       d.recognized
                                         ? "bg-emerald-500/10 text-emerald-400"
                                         : "bg-amber-500/10 text-amber-400"
@@ -643,14 +657,14 @@ export default function ModelWorkspace({
                                   </span>
                                   <div>
                                     <p
-                                      className={`font-medium ${
+                                      className={`text-xl font-medium ${
                                         d.recognized ? "text-emerald-400" : "text-amber-400"
                                       }`}
                                     >
                                       {d.name}
                                     </p>
                                     {d.employeeId && (
-                                      <p className="font-mono text-[11px] text-slate-500">{d.employeeId}</p>
+                                      <p className="mt-0.5 font-mono text-xs text-slate-400">{d.employeeId}</p>
                                     )}
                                   </div>
                                 </div>
@@ -676,24 +690,24 @@ export default function ModelWorkspace({
                           <EmptyState icon={UserX} title="No registered people were recognized." />
                         </div>
                       ) : (
-                        <ul className="space-y-3">
+                        <ul className="space-y-4">
                           {faceVideo.recognizedPeople.map((p) => (
                             <li
                               key={p.name}
                               className={`${innerCard} p-4 transition hover:border-blue-500/40 hover:bg-white/[0.04]`}
                             >
-                              <div className="flex flex-wrap items-center justify-between gap-3">
-                                <div className="flex items-center gap-3">
-                                  <span className="grid h-10 w-10 place-items-center rounded-lg bg-emerald-500/10 text-emerald-400">
+                              <div className="flex flex-wrap items-center justify-between gap-4">
+                                <div className="flex items-center gap-3.5">
+                                  <span className="grid h-11 w-11 place-items-center rounded-lg bg-emerald-500/10 text-emerald-400">
                                     <UserCheck className="h-5 w-5" />
                                   </span>
-                                  <p className="font-medium text-emerald-400">{p.name}</p>
+                                  <p className="text-xl font-medium text-emerald-400">{p.name}</p>
                                 </div>
                                 <Chip tone="emerald">{p.matchedFrames} frames matched</Chip>
                               </div>
                               <div className="mt-4 grid gap-4 sm:grid-cols-2">
                                 <Metric label="Best match" value={p.bestSimilarity} />
-                                <div className="flex items-end justify-between gap-3 font-mono text-[11px] text-slate-500 sm:justify-end sm:gap-6">
+                                <div className="flex items-end justify-between gap-4 font-mono text-xs text-slate-400 sm:justify-end">
                                   <span>First seen {p.firstSeen.toFixed(1)} s</span>
                                   <span>Last seen {p.lastSeen.toFixed(1)} s</span>
                                 </div>
@@ -707,19 +721,19 @@ export default function ModelWorkspace({
 
                 {has("phone") && (phoneImage || phoneVideo) && (
                   <div>
-                    <h2 className="mb-3 text-lg font-semibold text-white">
+                    <h2 className="mb-4 text-2xl font-semibold text-white">
                       {has("face") ? "Face + phone detection" : "Phone detection"}
                     </h2>
 
                     {phoneImage && (
-                      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                      <div className="mb-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
                         <StatCard title="Phones Detected" value={String(phoneImage.totalPhones)} icon={Smartphone} />
                         <StatCard title="Phones In Hand" value={String(phoneImage.phonesInHand ?? 0)} icon={Smartphone} />
                       </div>
                     )}
 
                     {phoneVideo && (
-                      <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
+                      <div className="mb-4 grid grid-cols-2 gap-4 xl:grid-cols-4">
                         <StatCard
                           title="Frames With Phone In Hand"
                           value={`${phoneVideo.framesWithPhoneInHand ?? 0} of ${phoneVideo.framesAnalysed}`}

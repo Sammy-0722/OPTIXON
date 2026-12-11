@@ -9,7 +9,7 @@ import { STEPS } from "@/lib/setup/types";
 const EXIT_MS = 180;
 
 export default function SetupShell({ children }: { children: ReactNode }) {
-  const { state, frontier, hydrated } = useSetup();
+  const { state: setup, frontier, hydrated } = useSetup();
   const router = useRouter();
   const path = usePathname();
   const active = path.split("/")[2];
@@ -62,8 +62,8 @@ export default function SetupShell({ children }: { children: ReactNode }) {
   }
 
   // Only read backend state after hydration, so server HTML and the first client render match.
-  const companyName = hydrated ? state.company?.name : undefined;
-  const avatarLetter = (hydrated ? state.company?.name || state.company?.contactEmail || "A" : "A")[0].toUpperCase();
+  const companyName = hydrated ? setup?.company?.name : undefined;
+  const avatarLetter = (hydrated ? setup?.company?.name || setup?.company?.contactEmail || "A" : "A")[0].toUpperCase();
 
   // Every step uses the same 65vw content width (never below the stepper's minimum).
   // The extra rem is the container's horizontal padding (px-6 = 3rem, lg:px-10 = 5rem),
@@ -115,7 +115,7 @@ export default function SetupShell({ children }: { children: ReactNode }) {
             )}
           </div>
           <div className="flex items-center gap-6 text-base font-medium">
-            {hydrated && state.activated && (
+            {hydrated && setup?.activated && (
               <Link href="/dashboard" className="text-slate-300 transition-colors hover:text-white">Dashboard</Link>
             )}
             <Link href="/login" className="text-slate-300 transition-colors hover:text-white">Sign out</Link>
@@ -130,12 +130,12 @@ export default function SetupShell({ children }: { children: ReactNode }) {
         {/* Stepper: clean dark surface. Scrolls sideways only below lg; on desktop it never scrolls,
             so no horizontal scrollbar can appear or shift the layout between routes. */}
         <nav aria-label="Setup steps" className="mb-12 overflow-x-auto lg:overflow-x-visible">
-          <ol className="flex w-full min-w-250 items-center rounded-2xl border border-[#1e2a45] bg-[#0d1528] px-6 py-4 shadow-lg shadow-black/30">
+          <ol className="flex w-full min-w-[1000px] items-center rounded-2xl border border-[#1e2a45] bg-[#0d1528] px-6 py-4 shadow-lg shadow-black/30">
             {STEPS.map((st, i) => {
               const isLast = i === STEPS.length - 1;
               const locked = hydrated ? st.n > frontier : st.n > 1;
               const isActive = active === st.slug;
-              const done = hydrated && isStepDone(state, st.slug);
+              const done = hydrated && (setup ? isStepDone(setup, st.slug) : false);
               const popping = pulse?.slug === st.slug;
 
               const circle = `flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-xl font-bold transition-colors duration-300 ${

@@ -5,3 +5,4 @@ export default function DashboardLayput({
 }){
     return<>{children}</>;
 }
+export const instant = false;

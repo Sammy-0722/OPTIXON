@@ -187,7 +187,7 @@ const REC_STATUS: Record<string, { text: string; cls: string }> = {
 
 const focus =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500";
-const field = `h-10 w-full rounded-lg border border-[#1e2a47] bg-[#0b1425] px-3 text-sm text-slate-100 placeholder:text-slate-500 disabled:opacity-60 ${focus}`;
+const field = `h-10 w-full min-w-0 rounded-lg border border-[#1e2a47] bg-[#0b1425] px-3 text-sm text-slate-100 placeholder:text-slate-500 disabled:opacity-60 ${focus}`;
 const card = glass;
 
 const time = (ms: number) => new Date(ms).toLocaleTimeString();
@@ -298,7 +298,7 @@ export default function TrafficManagementPage() {
   const [recError, setRecError] = useState("");
   const [playError, setPlayError] = useState(false);
 
-  const seenRef = useRef<Map<string, Seen>>(new Map());
+  const seenRef = useRef>(new Map());
   const sessionRef = useRef<string | null>(null);
   const previewRef = useRef<string | null>(null);
 
@@ -635,7 +635,6 @@ export default function TrafficManagementPage() {
     const flags = `L${Number(sw.lanes)}Z${Number(sw.zone)}O${Number(sw.outside)}P${Number(sw.plates)}`;
     if (flags === r.recordedFlags) return show("As recorded", plain); // already exactly like this: no preparing
     setRecError("");
-    setRecError("");
     setRenderBusy(r.fileName);
     try {
       for (let i = 0; i < 150; i++) {
@@ -737,735 +736,752 @@ export default function TrafficManagementPage() {
 
   return (
     <Workspace>
-      {/* ------------------------------------------------ header */}
-      <PageHeader
-        icon={Car}
-        title="Traffic Management"
-        subtitle="Track vehicles, speed, lane changes and plates on live camera streams and video files."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Pill>
-              <span className={`h-2 w-2 rounded-full ${dot}`} />
-              {STATE_TEXT[state]}
-            </Pill>
-            <Pill>
-              <span
-                className={`h-2 w-2 rounded-full ${hubOk ? "bg-emerald-400" : "bg-amber-400"}`}
-              />
-              {hubOk ? "Live feed connected" : "Live feed reconnecting…"}
-            </Pill>
-          </div>
-        }
-      />
+      <div className="tm-text">
+        <style>{`
+          .tm-text .text-\\[10px\\],
+          .tm-text .text-\\[11px\\],
+          .tm-text .text-\\[12px\\],
+          .tm-text .text-xs { font-size: 1.2125rem !important; line-height: 1.5 !important; }
+          .tm-text .text-\\[13px\\],
+          .tm-text .text-sm { font-size: 1.33375rem !important; line-height: 1.54 !important; }
+          .tm-text [role="tablist"] button {
+            font-size: 1.151875rem !important;
+            gap: 0.375rem;
+            padding-left: 0.625rem;
+            padding-right: 0.625rem;
+          }
+        `}</style>
 
-      {/* ------------------------------------------------ tabs */}
-      <div
-        role="tablist"
-        className="mt-6 flex w-full max-w-2xl gap-1 rounded-xl border border-[#1e2a47] bg-[#0b1425] p-1"
-      >
-        {TABS.map(([id, label, icon]) => (
-          <button
-            key={id}
-            role="tab"
-            aria-selected={tab === id}
-            onClick={() => setTab(id)}
-            className={`${tabBtn(tab === id)} ${focus}`}
-          >
-            <Icon d={ICONS[icon]} className="h-4 w-4" />
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {tab !== "recordings" ? (
-        <div className="mt-6 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
-          {/* ============================================ main column */}
-          <div className="min-w-0 space-y-6">
-            {/* source */}
-            <section className={`${card} p-5`}>
-              <h2 className="mb-3 text-base font-semibold text-white">
-                {tab === "live"
-                  ? "Camera stream"
-                  : tab === "video"
-                    ? "Video file"
-                    : "Video link"}
-              </h2>
-              <div className="flex flex-col gap-3 md:flex-row">
-                {tab === "live" && (
-                  <input
-                    value={url}
-                    onChange={(e) => setUrl(e.target.value)}
-                    disabled={locked}
-                    onKeyDown={(e) => e.key === "Enter" && !locked && begin()}
-                    placeholder="rtsp://user:pass@ip:554/stream  or  0 for a local camera"
-                    aria-label="Stream link"
-                    className={`${field} flex-1`}
-                  />
-                )}
-                {tab === "video" && (
-                  <input
-                    key={inputKey}
-                    type="file"
-                    accept="video/mp4,video/quicktime,video/x-matroska,video/webm,.avi"
-                    aria-label="Choose video"
-                    disabled={locked}
-                    onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
-                    className={`${field} flex-1 py-1.5 text-slate-300 file:mr-3 file:rounded-md file:border-0 file:bg-blue-500/10 file:px-3 file:py-1 file:text-sm file:text-blue-300`}
-                  />
-                )}
-                {tab === "url" && (
-                  <input
-                    value={videoLink}
-                    onChange={(e) => setVideoLink(e.target.value)}
-                    disabled={locked}
-                    onKeyDown={(e) => e.key === "Enter" && !locked && begin()}
-                    placeholder="https://example.com/traffic-clip.mp4"
-                    aria-label="Video link"
-                    className={`${field} flex-1`}
-                  />
-                )}
-                <div className="flex gap-2">
-                  <button
-                    onClick={begin}
-                    disabled={locked}
-                    className={`flex h-10 min-w-[120px] items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-semibold text-white transition-colors hover:bg-blue-500 disabled:opacity-60 ${focus}`}
-                  >
-                    <Icon d={ICONS.play} className="h-4 w-4" />
-                    {busy === "uploading"
-                      ? `Uploading ${uploadPct}%`
-                      : busy === "downloading"
-                        ? "Downloading…"
-                        : tab === "live"
-                          ? "Start"
-                          : "Analyse"}
-                  </button>
-                  <button
-                    onClick={stop}
-                    disabled={!active || state === "stopping"}
-                    className={`flex h-10 items-center gap-2 rounded-lg border border-red-500/40 px-4 text-sm font-semibold text-red-300 hover:bg-red-500/10 disabled:opacity-40 ${focus}`}
-                  >
-                    <Icon d={ICONS.stop} className="h-4 w-4" />
-                    Stop
-                  </button>
-                  <button
-                    onClick={clearAll}
-                    disabled={locked}
-                    className={`flex h-10 items-center gap-2 rounded-lg border border-[#243252] px-4 text-sm font-semibold text-slate-200 hover:border-slate-500 disabled:opacity-40 ${focus}`}
-                  >
-                    <Icon d={ICONS.x} className="h-4 w-4" />
-                    Clear
-                  </button>
-                </div>
-              </div>
-              {tab === "live" && (
-                <p className="mt-3 text-sm text-slate-400">
-                  Use an RTSP link or a camera number, or add a camera in{" "}
-                  <Link href="/cameras" className="text-blue-400 underline">
-                    Cameras
-                  </Link>
-                  .
-                </p>
-              )}
-              {error && (
-                <div
-                  role="alert"
-                  className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300"
-                >
-                  {error}
-                </div>
-              )}
-            </section>
-
-            {/* viewer */}
-            <section className={`${card} overflow-hidden`}>
-              <div className="relative aspect-video max-h-[620px] w-full bg-[#0b1425]">
-                {image ? (
-                  <img
-                    src={image}
-                    alt="Annotated traffic view"
-                    className="h-full w-full object-contain"
-                  />
-                ) : tab === "video" && preview ? (
-                  <video
-                    src={preview}
-                    controls
-                    className="h-full w-full object-contain"
-                  />
-                ) : (
-                  <div className="flex h-full items-center justify-center px-6 text-center text-sm text-slate-500">
-                    {state === "starting"
-                      ? "Connecting to the stream…"
-                      : idleText}
-                  </div>
-                )}
-                {state === "running" && image && (
-                  <span className="absolute left-3 top-3 flex items-center gap-2 rounded-md border border-white/10 bg-[#0b1425]/85 px-2.5 py-1 text-xs font-medium text-slate-100">
-                    <span className="h-2 w-2 rounded-full bg-red-500" />
-                    {tab === "live" ? "Live" : "Analysing"}
-                  </span>
-                )}
-              </div>
-              {stats.progress != null && active && (
-                <div
-                  className="h-1 bg-[#16213a]"
-                  role="progressbar"
-                  aria-valuenow={Math.round(stats.progress * 100)}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                >
-                  <div
-                    className="h-full bg-blue-500"
-                    style={{ width: `${Math.min(100, stats.progress * 100)}%` }}
-                  />
-                </div>
-              )}
-              <div
-                role="status"
-                className="flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-[#1e2a47] px-5 py-3 text-sm text-slate-300"
-              >
-                <span className="flex items-center gap-2 font-medium">
-                  <span className={`h-2 w-2 rounded-full ${dot}`} />
-                  {STATE_TEXT[state]}
-                </span>
-                <span className="text-slate-400">
-                  Vehicles in view:{" "}
-                  <b className="text-slate-200">
-                    {active || stats.unique ? stats.vehicles_now : "--"}
-                  </b>
-                </span>
-                {stats.fps > 0 && active && (
-                  <span className="text-slate-400">
-                    {stats.fps.toFixed(1)} fps
-                  </span>
-                )}
-                {message && (
-                  <span
-                    className={
-                      state === "error" ? "text-red-400" : "text-slate-300"
-                    }
-                  >
-                    {message}
-                  </span>
-                )}
-              </div>
-            </section>
-
-            {/* stats */}
-            <div className="grid grid-cols-2 gap-4 md:grid-cols-3 2xl:grid-cols-5">
-              <Stat label="Vehicles seen" value={stats.unique} />
-              <Stat label="Lane changes" value={stats.lane_events} />
-              <Stat label="Speeding" value={stats.speed_events} />
-              <Stat label="Plates read" value={stats.plates} />
-              <Stat
-                label="Average speed"
-                value={stats.avg_speed ? `${stats.avg_speed.toFixed(0)}` : "--"}
-                unit="km/h"
-              />
+        {/* ------------------------------------------------ header */}
+        <PageHeader
+          icon={Car}
+          title="Traffic Management"
+          subtitle="Track vehicles, speed, lane changes and plates on live camera streams and video files."
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <Pill>
+                <span className={`h-2 w-2 rounded-full ${dot}`} />
+                {STATE_TEXT[state]}
+              </Pill>
+              <Pill>
+                <span
+                  className={`h-2 w-2 rounded-full ${hubOk ? "bg-emerald-400" : "bg-amber-400"}`}
+                />
+                {hubOk ? "Live feed connected" : "Live feed reconnecting…"}
+              </Pill>
             </div>
+          }
+        />
 
-            {/* violations + objects */}
-            <div className="grid gap-6 2xl:grid-cols-2">
-              <section className={`${card} p-5`}>
-                <div className="mb-4 flex items-baseline justify-between">
-                  <h2 className="text-base font-semibold text-white">
-                    Violations log
-                  </h2>
-                  <span className="text-sm text-slate-400">
-                    {events.length} events
-                  </span>
-                </div>
-                <div className="flex max-h-[520px] min-h-56 flex-col gap-3 overflow-y-auto">
-                  {events.length === 0 ? (
-                    <p className="m-auto py-12 text-center text-sm text-slate-500">
-                      No violations yet. They appear here as they happen.
-                    </p>
-                  ) : (
-                    events.map((e) => (
-                      <ViolationCard
-                        key={e.id}
-                        e={e}
-                        plate={
-                          seen.find((o) => o.id === String(e.trackId))?.plate
-                        }
-                      />
-                    ))
-                  )}
-                </div>
-              </section>
-
-              <section className={`${card} p-5`}>
-                <div className="mb-4 flex items-baseline justify-between">
-                  <h2 className="text-base font-semibold text-white">
-                    Objects detected
-                  </h2>
-                  <span className="text-sm text-slate-400">
-                    {seen.length} shown
-                  </span>
-                </div>
-                <div className="max-h-[520px] min-h-56 overflow-auto rounded-lg border border-[#1e2a47]">
-                  <div className="sticky top-0 grid grid-cols-[1.8fr_1fr_1fr] border-b border-[#1e2a47] bg-[#0f172b] px-4 py-3 text-sm font-medium text-slate-400">
-                    <span>Object</span>
-                    <span>First seen</span>
-                    <span>Last seen</span>
-                  </div>
-                  {seen.length === 0 ? (
-                    <div className="p-10 text-center text-sm text-slate-500">
-                      No objects detected.
-                    </div>
-                  ) : (
-                    seen.map((o) => (
-                      <div
-                        key={o.id}
-                        className="grid grid-cols-[1.8fr_1fr_1fr] border-b border-[#1e2a47] px-4 py-3 text-sm transition-colors last:border-b-0 hover:bg-white/[0.03]"
-                      >
-                        <span className="min-w-0 truncate">
-                          Vehicle #{o.id}
-                          {o.lane && (
-                            <span className="text-slate-400"> · {o.lane}</span>
-                          )}
-                          {o.speed != null && (
-                            <span className="text-slate-400">
-                              {" "}
-                              · {o.speed.toFixed(0)} km/h
-                            </span>
-                          )}
-                          {o.plate && (
-                            <span className="text-blue-300"> · {o.plate}</span>
-                          )}
-                        </span>
-                        <span className="text-slate-300">{time(o.first)}</span>
-                        <span className="text-slate-300">{time(o.last)}</span>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </section>
-            </div>
-          </div>
-
-          {/* ============================================ settings panel */}
-          <aside className={`${card} space-y-6 p-5 xl:sticky xl:top-4`}>
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-white">Settings</h2>
-              {locked && (
-                <span className="text-xs text-amber-300">
-                  Locked while running
-                </span>
-              )}
-            </div>
-
-            <PanelSection title="Detection mode">
-              <div
-                role="radiogroup"
-                aria-label="Detection mode"
-                className="space-y-2"
-              >
-                {MODES.map(([id, title, hint]) => (
-                  <button
-                    key={id}
-                    role="radio"
-                    aria-checked={mode === id}
-                    disabled={locked}
-                    onClick={() => setMode(id)}
-                    className={`flex w-full items-start gap-3 rounded-lg border px-4 py-3 text-left transition-colors disabled:opacity-60 ${focus} ${
-                      mode === id
-                        ? "border-blue-500/40 bg-blue-500/10"
-                        : "border-[#1e2a47] bg-[#0b1425] hover:border-slate-500"
-                    }`}
-                  >
-                    <span
-                      className={`mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 ${
-                        mode === id ? "border-blue-400" : "border-slate-500"
-                      }`}
-                    >
-                      {mode === id && (
-                        <span className="h-2 w-2 rounded-full bg-blue-400" />
-                      )}
-                    </span>
-                    <span>
-                      <span className="block text-sm font-medium text-slate-100">
-                        {title}
-                      </span>
-                      <span className="block text-xs text-slate-400">
-                        {hint}
-                      </span>
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </PanelSection>
-
-            <PanelSection title="Calibration">
-              {doLane && (
-                <CalibPicker
-                  label="Lane calibration"
-                  value={lanesFile}
-                  files={calibs.lanes}
-                  folder={calibs.folder}
-                  disabled={locked}
-                  onChange={setLanesFile}
-                  onUpload={(f) => uploadCalib("lanes", f)}
-                />
-              )}
-              {doSpeed && (
-                <CalibPicker
-                  label="Speed calibration"
-                  value={speedFile}
-                  files={calibs.speed}
-                  folder={calibs.folder}
-                  disabled={locked}
-                  onChange={setSpeedFile}
-                  onUpload={(f) => uploadCalib("speed", f)}
-                />
-              )}
-              <button
-                onClick={loadCalibs}
-                disabled={locked}
-                className={`flex h-9 items-center gap-2 rounded-lg border border-[#243252] px-3 text-sm text-slate-200 hover:border-slate-500 disabled:opacity-60 ${focus}`}
-              >
-                <Icon d={ICONS.refresh} className="h-4 w-4" />
-                Rescan files
-              </button>
-            </PanelSection>
-
-            <PanelSection title="Parameters">
-              {doSpeed && (
-                <Slider
-                  label="Speed limit"
-                  value={`${limit} km/h`}
-                  min={10}
-                  max={200}
-                  step={5}
-                  raw={limit}
-                  onChange={setLimit}
-                  disabled={locked}
-                />
-              )}
-              <Slider
-                label="Detection confidence"
-                value={Number(conf).toFixed(2)}
-                min={0.05}
-                max={0.95}
-                step={0.05}
-                raw={conf}
-                onChange={setConf}
-                disabled={locked}
-              />
-              <label className="block">
-                <span className="mb-1.5 block text-sm text-slate-300">
-                  Plate format
-                </span>
-                <input
-                  className={field}
-                  list="plate-formats"
-                  value={ocr}
-                  onChange={(e) => setOcr(e.target.value)}
-                  placeholder="auto (default)"
-                  disabled={locked}
-                />
-                <datalist id="plate-formats">
-                  <option value="turkey" />
-                  <option value="uk" />
-                  <option value="india" />
-                </datalist>
-              </label>
-            </PanelSection>
-
-            <PanelSection
-              title="Display"
-              hint="These apply when you press Start."
+        {/* ------------------------------------------------ tabs */}
+        <div
+          role="tablist"
+          className="mt-4 flex w-full max-w-2xl gap-1.5 rounded-xl border border-[#1e2a47] bg-[#0b1425] p-1.5"
+        >
+          {TABS.map(([id, label, icon]) => (
+            <button
+              key={id}
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => setTab(id)}
+              className={`${tabBtn(tab === id)} ${focus}`}
             >
-              <Toggle
-                label="Hide lane colors"
-                checked={hideLaneColors}
-                onChange={setHideLaneColors}
-                disabled={locked}
-              />
-              <Toggle
-                label="Hide speed zone"
-                checked={hideSpeedZone}
-                onChange={setHideSpeedZone}
-                disabled={locked}
-              />
-              <Toggle
-                label="Hide vehicles outside lanes"
-                checked={hideOutside}
-                onChange={setHideOutside}
-                disabled={locked}
-              />
-              <Toggle
-                label="Hide plates"
-                checked={hidePlates}
-                onChange={setHidePlates}
-                disabled={locked}
-              />
-            </PanelSection>
-
-            <PanelSection title="Options">
-              <Toggle
-                label="Read plates only for violators"
-                checked={platesOnlyOnViolation}
-                onChange={setPOV}
-                disabled={locked}
-              />
-              <Toggle
-                label="Save result video"
-                checked={saveVideo}
-                onChange={setSaveVideo}
-                disabled={locked}
-              />
-            </PanelSection>
-          </aside>
+              <Icon d={ICONS[icon]} className="h-4 w-4" />
+              {label}
+            </button>
+          ))}
         </div>
-      ) : (
-        /* ============================================== recordings */
-        <div className="mt-6">
-          {recError && (
-            <div
-              role="alert"
-              className="mb-5 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300"
-            >
-              {recError}
-            </div>
-          )}
 
-          {recs.length === 0 ? (
-            <section
-              className={`${card} flex flex-col items-center gap-3 px-6 py-20 text-center`}
-            >
-              <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-[#16213a] text-slate-300">
-                <Icon d={ICONS.film} className="h-6 w-6" />
-              </span>
-              <h2 className="text-base font-semibold text-white">
-                No recordings yet
-              </h2>
-              <p className="max-w-md text-sm text-slate-400">
-                Turn on “Save result video” in the settings panel, then run an
-                analysis. Your recording will appear here.
-              </p>
-            </section>
-          ) : (
-            <div className="grid items-start gap-6 xl:grid-cols-[400px_minmax(0,1fr)]">
-              {/* ---------- list */}
-              <section className={`${card} p-4`}>
-                <div className="mb-3 flex items-center justify-between px-1">
-                  <h2 className="text-base font-semibold text-white">
-                    Recordings{" "}
-                    <span className="text-sm font-normal text-slate-400">
-                      ({recs.length})
-                    </span>
-                  </h2>
-                  <button
-                    onClick={loadRecs}
-                    aria-label="Refresh list"
-                    className={`rounded-lg p-2 text-slate-300 hover:bg-white/[0.04] ${focus}`}
-                  >
-                    <Icon d={ICONS.refresh} className="h-4 w-4" />
-                  </button>
-                </div>
-                <ul className="max-h-[640px] space-y-2 overflow-y-auto pr-1">
-                  {recs.map((r) => {
-                    const st = REC_STATUS[r.status] ?? {
-                      text: r.status,
-                      cls: "border border-slate-500/30 bg-slate-500/10 text-slate-300",
-                    };
-                    const active = current?.fileName === r.fileName;
-                    return (
-                      <li key={r.fileName}>
-                        <div
-                          className={`flex items-center gap-1 rounded-lg border pr-2 transition-colors ${
-                            active
-                              ? "border-blue-500/40 bg-blue-500/10"
-                              : "border-[#1e2a47] bg-[#0b1425] hover:border-slate-500"
-                          }`}
-                        >
-                          <button
-                            onClick={() => setSelected(r.fileName)}
-                            aria-pressed={active}
-                            className={`flex min-w-0 flex-1 items-center gap-3 rounded-lg p-3 text-left ${focus}`}
-                          >
-                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#16213a] text-slate-300">
-                              <Icon d={ICONS.film} />
-                            </span>
-                            <span className="min-w-0">
-                              <span className="block truncate text-sm font-semibold text-slate-100">
-                                {fmtDate(r.createdAt)}
-                              </span>
-                              <span className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-400">
-                                {fmtMb(r.sizeBytes)}
-                                <span
-                                  className={`rounded-md px-2 py-0.5 text-xs font-medium ${st.cls}`}
-                                >
-                                  {st.text}
-                                </span>
-                                {(r.status === "ready" ||
-                                  r.status === "ready-no-h264") &&
-                                  !r.canRerender && (
-                                    <span className="rounded-md border border-slate-500/30 bg-slate-500/10 px-2 py-0.5 text-xs text-slate-300">
-                                      Original only
-                                    </span>
-                                  )}
-                              </span>
-                            </span>
-                          </button>
-                          {r.status !== "recording" &&
-                            r.status !== "processing" && (
-                              <button
-                                onClick={() => removeRec(r.fileName)}
-                                disabled={renderBusy === r.fileName}
-                                aria-label={`Delete recording from ${fmtDate(r.createdAt)}`}
-                                className={`rounded-lg p-2.5 text-red-400 hover:bg-red-500/10 disabled:opacity-50 ${focus}`}
-                              >
-                                <Icon d={ICONS.trash} />
-                              </button>
-                            )}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-
-              {/* ---------- player */}
-              {current && (
-                <section
-                  className={`${card} overflow-hidden xl:sticky xl:top-4`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-5">
-                    <div className="min-w-0">
-                      <h2 className="truncate text-base font-semibold text-white">
-                        {fmtDate(current.createdAt)}
-                      </h2>
-                      <p className="truncate text-sm text-slate-400">
-                        {current.fileName}
-                      </p>
-                    </div>
-                    {shown && (
-                      <span className="rounded-md border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-xs text-blue-200">
-                        {shown.note}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="mx-5 mt-4 aspect-video max-h-[560px] overflow-hidden rounded-lg border border-[#1e2a47] bg-[#0b1425]">
-                    {shown ? (
-                      <video
-                        key={shown.src}
-                        src={shown.src}
-                        controls
-                        autoPlay
-                        onError={() => setPlayError(true)}
-                        className="h-full w-full object-contain"
-                      />
-                    ) : (
-                      <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-sm text-slate-500">
-                        <Icon
-                          d={ICONS.play}
-                          className="h-8 w-8 text-slate-600"
-                        />
-                        {currentBusy
-                          ? "Preparing this version…"
-                          : "Choose what to show below, then press Play."}
-                      </div>
-                    )}
-                  </div>
-                  {playError && shown && (
-                    <p className="mx-5 mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-300">
-                      This browser can&apos;t play this video. It was saved
-                      without ffmpeg, so install ffmpeg and record again, or
-                      download it and open it in VLC.
-                    </p>
+        {tab !== "recordings" ? (
+          <div className="mt-5 grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
+            {/* ============================================ main column */}
+            <div className="min-w-0 space-y-5">
+              {/* source */}
+              <section className={`${card} p-5`}>
+                <h2 className="mb-4 text-2xl font-semibold text-white">
+                  {tab === "live"
+                    ? "Camera stream"
+                    : tab === "video"
+                      ? "Video file"
+                      : "Video link"}
+                </h2>
+                <div className="flex flex-col gap-3 md:flex-row">
+                  {tab === "live" && (
+                    <input
+                      value={url}
+                      onChange={(e) => setUrl(e.target.value)}
+                      disabled={locked}
+                      onKeyDown={(e) => e.key === "Enter" && !locked && begin()}
+                      placeholder="rtsp://user:pass@ip:554/stream  or  0 for a local camera"
+                      aria-label="Stream link"
+                      className={`${field} flex-1`}
+                    />
                   )}
-
-                  {currentDone && current.canRerender ? (
-                    <div className="px-5 pt-5">
-                      <h3 className="mb-3 text-sm font-semibold text-white">
-                        What to show in this video
-                      </h3>
-                      <div className="grid gap-2.5 sm:grid-cols-2">
-                        <Toggle
-                          label="Hide lane colors"
-                          checked={currentSw.lanes}
-                          onChange={(v) => setSwitch(current, "lanes", v)}
-                          disabled={currentBusy}
-                        />
-                        <Toggle
-                          label="Hide speed zone"
-                          checked={currentSw.zone}
-                          onChange={(v) => setSwitch(current, "zone", v)}
-                          disabled={currentBusy}
-                        />
-                        <Toggle
-                          label="Hide vehicles outside lanes"
-                          checked={currentSw.outside}
-                          onChange={(v) => setSwitch(current, "outside", v)}
-                          disabled={currentBusy}
-                        />
-                        <Toggle
-                          label="Hide plates"
-                          checked={currentSw.plates}
-                          onChange={(v) => setSwitch(current, "plates", v)}
-                          disabled={currentBusy}
-                        />
-                      </div>
-                      <div className="mt-3 space-y-1.5 text-sm text-slate-400">
-                        <p>
-                          {madeFlags
-                            ? `Made during detection ${madeHidden.length ? `hiding ${madeHidden.join(", ")}` : "with everything shown"}. The switches start from that.`
-                            : "This recording was made before its settings were remembered, so these switches are only a starting point and may not match the original video. Press Play to build exactly what is shown."}
-                        </p>
-                        {madeFlags && switches[current.fileName] && (
-                          <button
-                            type="button"
-                            onClick={() => resetSwitches(current)}
-                            disabled={currentBusy}
-                            className={`rounded text-blue-400 hover:text-blue-300 disabled:opacity-50 ${focus}`}
-                          >
-                            Reset to as recorded
-                          </button>
-                        )}
-                        <p>
-                          A new combination takes a moment to prepare the first
-                          time, then it is kept for next time.
-                        </p>
-                      </div>
-                    </div>
-                  ) : currentDone ? (
-                    <p className="px-5 pt-5 text-sm text-slate-400">
-                      This recording was saved before display options existed,
-                      so only the original video is available.
-                    </p>
-                  ) : null}
-
-                  <div className="flex flex-wrap gap-3 p-5">
+                  {tab === "video" && (
+                    <input
+                      key={inputKey}
+                      type="file"
+                      accept="video/mp4,video/quicktime,video/x-matroska,video/webm,.avi"
+                      aria-label="Choose video"
+                      disabled={locked}
+                      onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
+                      className={`${field} flex-1 py-1.5 text-slate-300 file:mr-3 file:rounded-md file:border-0 file:bg-blue-500/10 file:px-3 file:py-1 file:text-sm file:text-blue-300`}
+                    />
+                  )}
+                  {tab === "url" && (
+                    <input
+                      value={videoLink}
+                      onChange={(e) => setVideoLink(e.target.value)}
+                      disabled={locked}
+                      onKeyDown={(e) => e.key === "Enter" && !locked && begin()}
+                      placeholder="https://example.com/traffic-clip.mp4"
+                      aria-label="Video link"
+                      className={`${field} flex-1`}
+                    />
+                  )}
+                  <div className="flex gap-2">
                     <button
-                      onClick={() => openVariant(current, "play")}
-                      disabled={!currentDone || !!renderBusy}
-                      className={`flex h-10 min-w-[130px] items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50 ${focus}`}
+                      onClick={begin}
+                      disabled={locked}
+                      className={`flex h-10 min-w-[120px] items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-500 disabled:opacity-60 ${focus}`}
                     >
                       <Icon d={ICONS.play} className="h-4 w-4" />
-                      {currentBusy ? "Preparing…" : "Play"}
+                      {busy === "uploading"
+                        ? `Uploading ${uploadPct}%`
+                        : busy === "downloading"
+                          ? "Downloading…"
+                          : tab === "live"
+                            ? "Start"
+                            : "Analyse"}
                     </button>
                     <button
-                      onClick={() => openVariant(current, "download")}
-                      disabled={!currentDone || !!renderBusy}
-                      className={`flex h-10 items-center justify-center gap-2 rounded-lg border border-[#243252] px-5 text-sm font-semibold text-slate-100 hover:border-slate-500 disabled:opacity-50 ${focus}`}
+                      onClick={stop}
+                      disabled={!active || state === "stopping"}
+                      className={`flex h-10 items-center gap-2 rounded-lg border border-red-500/40 px-4 text-sm font-semibold text-red-300 hover:bg-red-500/10 disabled:opacity-40 ${focus}`}
                     >
-                      <Icon d={ICONS.download} className="h-4 w-4" />
-                      Download
+                      <Icon d={ICONS.stop} className="h-4 w-4" />
+                      Stop
                     </button>
-                    {!currentDone && (
-                      <span className="self-center text-sm text-slate-400">
-                        Available once the recording is ready.
-                      </span>
+                    <button
+                      onClick={clearAll}
+                      disabled={locked}
+                      className={`flex h-10 items-center gap-2 rounded-lg border border-[#243252] px-4 text-sm font-semibold text-slate-200 hover:border-slate-500 disabled:opacity-40 ${focus}`}
+                    >
+                      <Icon d={ICONS.x} className="h-4 w-4" />
+                      Clear
+                    </button>
+                  </div>
+                </div>
+                {tab === "live" && (
+                  <p className="mt-4 text-sm text-slate-400">
+                    Use an RTSP link or a camera number, or add a camera in{" "}
+                    <Link href="/cameras" className="text-blue-400 underline">
+                      Cameras
+                    </Link>
+                    .
+                  </p>
+                )}
+                {error && (
+                  <div
+                    role="alert"
+                    className="mt-4 break-words rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-300"
+                  >
+                    {error}
+                  </div>
+                )}
+              </section>
+
+              {/* viewer */}
+              <section className={`${card} overflow-hidden`}>
+                <div className="relative aspect-video max-h-[620px] w-full bg-[#0b1425]">
+                  {image ? (
+                    <img
+                      src={image}
+                      alt="Annotated traffic view"
+                      className="h-full w-full object-contain"
+                    />
+                  ) : tab === "video" && preview ? (
+                    <video
+                      src={preview}
+                      controls
+                      className="h-full w-full object-contain"
+                    />
+                  ) : (
+                    <div className="flex h-full items-center justify-center px-4 text-center text-sm text-slate-500">
+                      {state === "starting"
+                        ? "Connecting to the stream…"
+                        : idleText}
+                    </div>
+                  )}
+                  {state === "running" && image && (
+                    <span className="absolute left-4 top-4 flex items-center gap-2 rounded-md border border-white/10 bg-[#0b1425]/85 px-2.5 py-1 text-xs font-medium text-slate-100">
+                      <span className="h-2 w-2 rounded-full bg-red-500" />
+                      {tab === "live" ? "Live" : "Analysing"}
+                    </span>
+                  )}
+                </div>
+                {stats.progress != null && active && (
+                  <div
+                    className="h-1 bg-[#16213a]"
+                    role="progressbar"
+                    aria-valuenow={Math.round(stats.progress * 100)}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                  >
+                    <div
+                      className="h-full bg-blue-500"
+                      style={{ width: `${Math.min(100, stats.progress * 100)}%` }}
+                    />
+                  </div>
+                )}
+                <div
+                  role="status"
+                  className="flex flex-wrap items-center gap-x-6 gap-y-1.5 border-t border-[#1e2a47] px-5 py-3 text-sm text-slate-300"
+                >
+                  <span className="flex items-center gap-2 font-medium">
+                    <span className={`h-2 w-2 rounded-full ${dot}`} />
+                    {STATE_TEXT[state]}
+                  </span>
+                  <span className="text-slate-400">
+                    Vehicles in view:{" "}
+                    <b className="text-slate-200">
+                      {active || stats.unique ? stats.vehicles_now : "--"}
+                    </b>
+                  </span>
+                  {stats.fps > 0 && active && (
+                    <span className="text-slate-400">
+                      {stats.fps.toFixed(1)} fps
+                    </span>
+                  )}
+                  {message && (
+                    <span
+                      className={
+                        state === "error" ? "text-red-400" : "text-slate-300"
+                      }
+                    >
+                      {message}
+                    </span>
+                  )}
+                </div>
+              </section>
+
+              {/* stats */}
+              <div className="grid grid-cols-2 gap-4 md:grid-cols-3 2xl:grid-cols-5">
+                <Stat label="Vehicles seen" value={stats.unique} />
+                <Stat label="Lane changes" value={stats.lane_events} />
+                <Stat label="Speeding" value={stats.speed_events} />
+                <Stat label="Plates read" value={stats.plates} />
+                <Stat
+                  label="Average speed"
+                  value={stats.avg_speed ? `${stats.avg_speed.toFixed(0)}` : "--"}
+                  unit="km/h"
+                />
+              </div>
+
+              {/* violations + objects */}
+              <div className="grid gap-5 2xl:grid-cols-2">
+                <section className={`${card} p-5`}>
+                  <div className="mb-4 flex items-baseline justify-between gap-3">
+                    <h2 className="text-2xl font-semibold text-white">
+                      Violations log
+                    </h2>
+                    <span className="text-sm text-slate-400">
+                      {events.length} events
+                    </span>
+                  </div>
+                  <div className="flex max-h-[520px] min-h-40 flex-col gap-3 overflow-y-auto pr-1">
+                    {events.length === 0 ? (
+                      <p className="m-auto py-4 text-center text-sm text-slate-500">
+                        No violations yet. They appear here as they happen.
+                      </p>
+                    ) : (
+                      events.map((e) => (
+                        <ViolationCard
+                          key={e.id}
+                          e={e}
+                          plate={
+                            seen.find((o) => o.id === String(e.trackId))?.plate
+                          }
+                        />
+                      ))
                     )}
                   </div>
                 </section>
-              )}
+
+                <section className={`${card} p-5`}>
+                  <div className="mb-4 flex items-baseline justify-between gap-3">
+                    <h2 className="text-2xl font-semibold text-white">
+                      Objects detected
+                    </h2>
+                    <span className="text-sm text-slate-400">
+                      {seen.length} shown
+                    </span>
+                  </div>
+                  <div className="max-h-[520px] min-h-40 overflow-auto rounded-lg border border-[#1e2a47]">
+                    <div className="sticky top-0 grid grid-cols-[1.8fr_1fr_1fr] gap-3 border-b border-[#1e2a47] bg-[#0f172b] px-4 py-2.5 text-sm font-medium text-slate-400">
+                      <span>Object</span>
+                      <span>First seen</span>
+                      <span>Last seen</span>
+                    </div>
+                    {seen.length === 0 ? (
+                      <div className="p-4 text-center text-sm text-slate-500">
+                        No objects detected.
+                      </div>
+                    ) : (
+                      seen.map((o) => (
+                        <div
+                          key={o.id}
+                          className="grid grid-cols-[1.8fr_1fr_1fr] gap-3 border-b border-[#1e2a47] px-4 py-2.5 text-sm transition-colors last:border-b-0 hover:bg-white/[0.03]"
+                        >
+                          <span className="min-w-0 truncate">
+                            Vehicle #{o.id}
+                            {o.lane && (
+                              <span className="text-slate-400"> · {o.lane}</span>
+                            )}
+                            {o.speed != null && (
+                              <span className="text-slate-400">
+                                {" "}
+                                · {o.speed.toFixed(0)} km/h
+                              </span>
+                            )}
+                            {o.plate && (
+                              <span className="text-blue-300"> · {o.plate}</span>
+                            )}
+                          </span>
+                          <span className="text-slate-300">{time(o.first)}</span>
+                          <span className="text-slate-300">{time(o.last)}</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </section>
+              </div>
             </div>
-          )}
-        </div>
-      )}
+
+            {/* ============================================ settings panel */}
+            <aside className={`${card} min-w-0 space-y-6 p-5 xl:sticky xl:top-4`}>
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-2xl font-semibold text-white">Settings</h2>
+                {locked && (
+                  <span className="text-xs text-amber-300">
+                    Locked while running
+                  </span>
+                )}
+              </div>
+
+              <PanelSection title="Detection mode">
+                <div
+                  role="radiogroup"
+                  aria-label="Detection mode"
+                  className="space-y-2.5"
+                >
+                  {MODES.map(([id, title, hint]) => (
+                    <button
+                      key={id}
+                      role="radio"
+                      aria-checked={mode === id}
+                      disabled={locked}
+                      onClick={() => setMode(id)}
+                      className={`flex w-full items-start gap-3 rounded-lg border px-4 py-3 text-left transition-colors disabled:opacity-60 ${focus} ${
+                        mode === id
+                          ? "border-blue-500/40 bg-blue-500/10"
+                          : "border-[#1e2a47] bg-[#0b1425] hover:border-slate-500"
+                      }`}
+                    >
+                      <span
+                        className={`mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 ${
+                          mode === id ? "border-blue-400" : "border-slate-500"
+                        }`}
+                      >
+                        {mode === id && (
+                          <span className="h-2 w-2 rounded-full bg-blue-400" />
+                        )}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium text-slate-100">
+                          {title}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-slate-400">
+                          {hint}
+                        </span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </PanelSection>
+
+              <PanelSection title="Calibration">
+                {doLane && (
+                  <CalibPicker
+                    label="Lane calibration"
+                    value={lanesFile}
+                    files={calibs.lanes}
+                    folder={calibs.folder}
+                    disabled={locked}
+                    onChange={setLanesFile}
+                    onUpload={(f) => uploadCalib("lanes", f)}
+                  />
+                )}
+                {doSpeed && (
+                  <CalibPicker
+                    label="Speed calibration"
+                    value={speedFile}
+                    files={calibs.speed}
+                    folder={calibs.folder}
+                    disabled={locked}
+                    onChange={setSpeedFile}
+                    onUpload={(f) => uploadCalib("speed", f)}
+                  />
+                )}
+                <button
+                  onClick={loadCalibs}
+                  disabled={locked}
+                  className={`flex h-9 items-center gap-2 rounded-lg border border-[#243252] px-3 text-sm text-slate-200 hover:border-slate-500 disabled:opacity-60 ${focus}`}
+                >
+                  <Icon d={ICONS.refresh} className="h-4 w-4" />
+                  Rescan files
+                </button>
+              </PanelSection>
+
+              <PanelSection title="Parameters">
+                {doSpeed && (
+                  <Slider
+                    label="Speed limit"
+                    value={`${limit} km/h`}
+                    min={10}
+                    max={200}
+                    step={5}
+                    raw={limit}
+                    onChange={setLimit}
+                    disabled={locked}
+                  />
+                )}
+                <Slider
+                  label="Detection confidence"
+                  value={Number(conf).toFixed(2)}
+                  min={0.05}
+                  max={0.95}
+                  step={0.05}
+                  raw={conf}
+                  onChange={setConf}
+                  disabled={locked}
+                />
+                <label className="block">
+                  <span className="mb-1.5 block text-sm text-slate-300">
+                    Plate format
+                  </span>
+                  <input
+                    className={field}
+                    list="plate-formats"
+                    value={ocr}
+                    onChange={(e) => setOcr(e.target.value)}
+                    placeholder="auto (default)"
+                    disabled={locked}
+                  />
+                  <datalist id="plate-formats">
+                    <option value="turkey" />
+                    <option value="uk" />
+                    <option value="india" />
+                  </datalist>
+                </label>
+              </PanelSection>
+
+              <PanelSection
+                title="Display"
+                hint="These apply when you press Start."
+              >
+                <Toggle
+                  label="Hide lane colors"
+                  checked={hideLaneColors}
+                  onChange={setHideLaneColors}
+                  disabled={locked}
+                />
+                <Toggle
+                  label="Hide speed zone"
+                  checked={hideSpeedZone}
+                  onChange={setHideSpeedZone}
+                  disabled={locked}
+                />
+                <Toggle
+                  label="Hide vehicles outside lanes"
+                  checked={hideOutside}
+                  onChange={setHideOutside}
+                  disabled={locked}
+                />
+                <Toggle
+                  label="Hide plates"
+                  checked={hidePlates}
+                  onChange={setHidePlates}
+                  disabled={locked}
+                />
+              </PanelSection>
+
+              <PanelSection title="Options">
+                <Toggle
+                  label="Read plates only for violators"
+                  checked={platesOnlyOnViolation}
+                  onChange={setPOV}
+                  disabled={locked}
+                />
+                <Toggle
+                  label="Save result video"
+                  checked={saveVideo}
+                  onChange={setSaveVideo}
+                  disabled={locked}
+                />
+              </PanelSection>
+            </aside>
+          </div>
+        ) : (
+          /* ============================================== recordings */
+          <div className="mt-5">
+            {recError && (
+              <div
+                role="alert"
+                className="mb-5 break-words rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-300"
+              >
+                {recError}
+              </div>
+            )}
+
+            {recs.length === 0 ? (
+              <section
+                className={`${card} flex flex-col items-center gap-3 px-5 py-10 text-center`}
+              >
+                <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-[#16213a] text-slate-300">
+                  <Icon d={ICONS.film} className="h-6 w-6" />
+                </span>
+                <h2 className="text-2xl font-semibold text-white">
+                  No recordings yet
+                </h2>
+                <p className="max-w-md text-sm text-slate-400">
+                  Turn on “Save result video” in the settings panel, then run an
+                  analysis. Your recording will appear here.
+                </p>
+              </section>
+            ) : (
+              <div className="grid items-start gap-5 xl:grid-cols-[400px_minmax(0,1fr)]">
+                {/* ---------- list */}
+                <section className={`${card} p-5`}>
+                  <div className="mb-4 flex items-center justify-between">
+                    <h2 className="text-2xl font-semibold text-white">
+                      Recordings{" "}
+                      <span className="text-sm font-normal text-slate-400">
+                        ({recs.length})
+                      </span>
+                    </h2>
+                    <button
+                      onClick={loadRecs}
+                      aria-label="Refresh list"
+                      className={`rounded-lg p-2 text-slate-300 hover:bg-white/[0.04] ${focus}`}
+                    >
+                      <Icon d={ICONS.refresh} className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <ul className="max-h-[640px] space-y-2.5 overflow-y-auto pr-1">
+                    {recs.map((r) => {
+                      const st = REC_STATUS[r.status] ?? {
+                        text: r.status,
+                        cls: "border border-slate-500/30 bg-slate-500/10 text-slate-300",
+                      };
+                      const active = current?.fileName === r.fileName;
+                      return (
+                        <li key={r.fileName}>
+                          <div
+                            className={`flex items-center gap-1 rounded-lg border pr-2 transition-colors ${
+                              active
+                                ? "border-blue-500/40 bg-blue-500/10"
+                                : "border-[#1e2a47] bg-[#0b1425] hover:border-slate-500"
+                            }`}
+                          >
+                            <button
+                              onClick={() => setSelected(r.fileName)}
+                              aria-pressed={active}
+                              className={`flex min-w-0 flex-1 items-center gap-3 rounded-lg p-3 text-left ${focus}`}
+                            >
+                              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#16213a] text-slate-300">
+                                <Icon d={ICONS.film} />
+                              </span>
+                              <span className="min-w-0">
+                                <span className="block truncate text-sm font-semibold text-slate-100">
+                                  {fmtDate(r.createdAt)}
+                                </span>
+                                <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                                  {fmtMb(r.sizeBytes)}
+                                  <span
+                                    className={`rounded-md px-2 py-0.5 text-xs font-medium ${st.cls}`}
+                                  >
+                                    {st.text}
+                                  </span>
+                                  {(r.status === "ready" ||
+                                    r.status === "ready-no-h264") &&
+                                    !r.canRerender && (
+                                      <span className="rounded-md border border-slate-500/30 bg-slate-500/10 px-2 py-0.5 text-xs text-slate-300">
+                                        Original only
+                                      </span>
+                                    )}
+                                </span>
+                              </span>
+                            </button>
+                            {r.status !== "recording" &&
+                              r.status !== "processing" && (
+                                <button
+                                  onClick={() => removeRec(r.fileName)}
+                                  disabled={renderBusy === r.fileName}
+                                  aria-label={`Delete recording from ${fmtDate(r.createdAt)}`}
+                                  className={`rounded-lg p-2.5 text-red-400 hover:bg-red-500/10 disabled:opacity-50 ${focus}`}
+                                >
+                                  <Icon d={ICONS.trash} />
+                                </button>
+                              )}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+
+                {/* ---------- player */}
+                {current && (
+                  <section
+                    className={`${card} overflow-hidden xl:sticky xl:top-4`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-5">
+                      <div className="min-w-0">
+                        <h2 className="truncate text-2xl font-semibold text-white">
+                          {fmtDate(current.createdAt)}
+                        </h2>
+                        <p className="mt-0.5 truncate text-sm text-slate-400">
+                          {current.fileName}
+                        </p>
+                      </div>
+                      {shown && (
+                        <span className="rounded-md border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-xs text-blue-200">
+                          {shown.note}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="mx-5 mt-4 aspect-video max-h-[560px] overflow-hidden rounded-lg border border-[#1e2a47] bg-[#0b1425]">
+                      {shown ? (
+                        <video
+                          key={shown.src}
+                          src={shown.src}
+                          controls
+                          autoPlay
+                          onError={() => setPlayError(true)}
+                          className="h-full w-full object-contain"
+                        />
+                      ) : (
+                        <div className="flex h-full flex-col items-center justify-center gap-3 px-4 text-center text-sm text-slate-500">
+                          <Icon
+                            d={ICONS.play}
+                            className="h-8 w-8 text-slate-600"
+                          />
+                          {currentBusy
+                            ? "Preparing this version…"
+                            : "Choose what to show below, then press Play."}
+                        </div>
+                      )}
+                    </div>
+                    {playError && shown && (
+                      <p className="mx-5 mt-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-300">
+                        This browser can&apos;t play this video. It was saved
+                        without ffmpeg, so install ffmpeg and record again, or
+                        download it and open it in VLC.
+                      </p>
+                    )}
+
+                    {currentDone && current.canRerender ? (
+                      <div className="px-5 pt-5">
+                        <h3 className="mb-3 text-base font-semibold text-white">
+                          What to show in this video
+                        </h3>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <Toggle
+                            label="Hide lane colors"
+                            checked={currentSw.lanes}
+                            onChange={(v) => setSwitch(current, "lanes", v)}
+                            disabled={currentBusy}
+                          />
+                          <Toggle
+                            label="Hide speed zone"
+                            checked={currentSw.zone}
+                            onChange={(v) => setSwitch(current, "zone", v)}
+                            disabled={currentBusy}
+                          />
+                          <Toggle
+                            label="Hide vehicles outside lanes"
+                            checked={currentSw.outside}
+                            onChange={(v) => setSwitch(current, "outside", v)}
+                            disabled={currentBusy}
+                          />
+                          <Toggle
+                            label="Hide plates"
+                            checked={currentSw.plates}
+                            onChange={(v) => setSwitch(current, "plates", v)}
+                            disabled={currentBusy}
+                          />
+                        </div>
+                        <div className="mt-4 space-y-2 text-sm text-slate-400">
+                          <p>
+                            {madeFlags
+                              ? `Made during detection ${madeHidden.length ? `hiding ${madeHidden.join(", ")}` : "with everything shown"}. The switches start from that.`
+                              : "This recording was made before its settings were remembered, so these switches are only a starting point and may not match the original video. Press Play to build exactly what is shown."}
+                          </p>
+                          {madeFlags && switches[current.fileName] && (
+                            <button
+                              type="button"
+                              onClick={() => resetSwitches(current)}
+                              disabled={currentBusy}
+                              className={`rounded text-blue-400 hover:text-blue-300 disabled:opacity-50 ${focus}`}
+                            >
+                              Reset to as recorded
+                            </button>
+                          )}
+                          <p>
+                            A new combination takes a moment to prepare the first
+                            time, then it is kept for next time.
+                          </p>
+                        </div>
+                      </div>
+                    ) : currentDone ? (
+                      <p className="px-5 pt-5 text-sm text-slate-400">
+                        This recording was saved before display options existed,
+                        so only the original video is available.
+                      </p>
+                    ) : null}
+
+                    <div className="flex flex-wrap gap-3 p-5">
+                      <button
+                        onClick={() => openVariant(current, "play")}
+                        disabled={!currentDone || !!renderBusy}
+                        className={`flex h-10 min-w-[130px] items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50 ${focus}`}
+                      >
+                        <Icon d={ICONS.play} className="h-4 w-4" />
+                        {currentBusy ? "Preparing…" : "Play"}
+                      </button>
+                      <button
+                        onClick={() => openVariant(current, "download")}
+                        disabled={!currentDone || !!renderBusy}
+                        className={`flex h-10 items-center justify-center gap-2 rounded-lg border border-[#243252] px-4 text-sm font-semibold text-slate-100 hover:border-slate-500 disabled:opacity-50 ${focus}`}
+                      >
+                        <Icon d={ICONS.download} className="h-4 w-4" />
+                        Download
+                      </button>
+                      {!currentDone && (
+                        <span className="self-center text-sm text-slate-400">
+                          Available once the recording is ready.
+                        </span>
+                      )}
+                    </div>
+                  </section>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </Workspace>
   );
 }
@@ -1491,7 +1507,7 @@ function Icon({ d, className = "h-5 w-5" }: { d: string; className?: string }) {
 
 function Pill({ children }: { children: React.ReactNode }) {
   return (
-    <span className="inline-flex items-center gap-2 rounded-md border border-[#1e2a47] bg-[#0f172b] px-3 py-1 text-xs text-slate-200">
+    <span className="inline-flex items-center gap-2 rounded-md border border-[#1e2a47] bg-[#0f172b] px-3 py-1.5 text-xs text-slate-200">
       {children}
     </span>
   );
@@ -1509,8 +1525,8 @@ function PanelSection({
   return (
     <section className="space-y-3">
       <div>
-        <h3 className="text-sm font-medium text-slate-300">{title}</h3>
-        {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
+        <h3 className="text-base font-semibold text-slate-200">{title}</h3>
+        {hint && <p className="mt-1 text-xs text-slate-400">{hint}</p>}
       </div>
       {children}
     </section>
@@ -1610,7 +1626,7 @@ function CalibPicker({
   onUpload: (f: File) => void;
 }) {
   return (
-    <div>
+    <div className="min-w-0">
       <label className="block">
         <span className="mb-1.5 flex items-center gap-2 text-sm text-slate-300">
           {label}
@@ -1621,7 +1637,7 @@ function CalibPicker({
           )}
         </span>
         <select
-          className={field}
+          className={`${field} truncate`}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           disabled={disabled}
@@ -1635,15 +1651,15 @@ function CalibPicker({
         </select>
       </label>
       {files.length === 0 && (
-        <p className="mt-1.5 text-xs text-amber-300">
+        <p className="mt-2 break-all text-xs leading-relaxed text-amber-300">
           No .json files found{folder ? ` in ${folder}` : ""}. Add them there
           and press Rescan files, or upload one below.
         </p>
       )}
       <label
-        className={`mt-2 inline-flex cursor-pointer items-center gap-2 text-sm text-blue-400 hover:text-blue-300 ${disabled ? "pointer-events-none opacity-60" : ""}`}
+        className={`mt-2.5 inline-flex cursor-pointer items-center gap-2 text-sm text-blue-400 hover:text-blue-300 ${disabled ? "pointer-events-none opacity-60" : ""}`}
       >
-        <Icon d={ICONS.upload} className="h-4 w-4" />
+        <Icon d={ICONS.upload} className="h-4 w-4 shrink-0" />
         Upload a .json file instead
         <input
           type="file"
@@ -1673,7 +1689,7 @@ function Stat({
   return (
     <div className={`${card} px-5 py-4`}>
       <span className="block text-sm text-slate-400">{label}</span>
-      <strong className="mt-1 block text-2xl font-semibold text-white">
+      <strong className="mt-1.5 block text-2xl font-semibold text-white">
         {value}
         {unit && value !== "--" && (
           <span className="ml-1.5 text-sm font-normal text-slate-400">
@@ -1688,7 +1704,7 @@ function Stat({
 function ViolationCard({ e, plate }: { e: LiveEvent; plate?: string }) {
   const speeding = e.kind === "speed";
   return (
-    <div className="flex items-center gap-4 rounded-lg border border-[#1e2a47] bg-[#0b1425] p-3 transition-colors hover:border-blue-500/40">
+    <div className="flex items-center gap-4 rounded-lg border border-[#1e2a47] bg-[#0b1425] p-3.5 transition-colors hover:border-blue-500/40">
       {e.thumbBase64 ? (
         <img
           src={`data:image/jpeg;base64,${e.thumbBase64}`}
@@ -1711,7 +1727,7 @@ function ViolationCard({ e, plate }: { e: LiveEvent; plate?: string }) {
         <div className="mt-1.5 truncate text-sm font-semibold text-slate-100">
           {e.detail}
         </div>
-        <div className="truncate text-xs text-slate-500">
+        <div className="mt-0.5 truncate text-xs text-slate-400">
           {e.id} · track #{e.trackId} · t={e.ts.toFixed(1)}s
         </div>
       </div>

@@ -1,45 +1,45 @@
 "use client";
-
 import { useState } from "react";
 import { useSetup } from "../SetupProvider";
 import { Badge, Banner, StepNav } from "../ui";
 import InfoPanel from "../InfoPanel";
+import { canProceed, paidModels } from "@/lib/setup/progress";
+import { errorMessage, payPurchase, savePurchase } from "@/lib/setup/api";
 import { formatINR, MODELS, PLANS, planPrice, planSuffix } from "@/lib/setup/types";
 import type { ModelId, Plan } from "@/lib/setup/types";
-import { isStepDone } from "@/lib/setup/progress";
-import { errorMessage, payPurchase, savePurchase } from "@/lib/setup/api";
-import { panel, primaryBtn } from "../stepStyles";
+import { panel, primaryBtn, labelCls } from "../stepStyles";
 
 export default function PurchaseStep() {
-  const { state, sync } = useSetup();
-  const paid = state.purchase?.paid ?? false;
-  const [selected, setSelected] = useState<ModelId[]>(state.purchase?.models ?? []);
-  const [plan, setPlan] = useState<Plan>(state.purchase?.plan ?? "monthly");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const { setup, setSetup } = useSetup();
+  const paid = paidModels(setup);
+  const [selected, setSelected] = useState<ModelId[]>(() =>
+    paid.length === 0 ? setup.purchase?.models ?? [] : []
+  );
+  const [plan, setPlan] = useState<Plan>(setup.purchase?.plan ?? "monthly");
   const [banner, setBanner] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   const toggle = (id: ModelId) =>
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
   const selectedDefs = MODELS.filter((m) => selected.includes(m.id));
   const subtotal = selectedDefs.reduce((sum, m) => sum + planPrice(m, plan), 0);
-  const suffix = planSuffix(plan);
 
   async function pay() {
-    if (selected.length === 0) return setError("Select at least one model.");
-    setError("");
     setBanner("");
+    setError("");
+    if (selected.length === 0) return setError("Select at least one model.");
     setBusy(true);
     try {
-      const saved = await savePurchase({ models: selected, plan });
-      const paidState = await payPurchase();
-      const next = await sync(paidState ?? saved);
-      if (next?.purchase?.paid) setBanner("Payment confirmed. Your models are now active.");
-      else setError("Payment has not been completed yet. Please try again.");
+      // Keep models that are already paid in the selection so saving never drops them.
+      await savePurchase({ models: [...new Set([...paid, ...selected])], plan });
+      setSetup(await payPurchase());
+      setBanner("Payment confirmed. Your models are now active.");
+      setSelected([]);
     } catch (e) {
-      setError(errorMessage(e));
-      await sync(null); // keep the UI honest about what the backend actually has
+      // Unpaid or invalid: stay on this step and show why.
+      setError(errorMessage(e, "Payment failed. Please try again."));
     } finally {
       setBusy(false);
     }
@@ -48,16 +48,16 @@ export default function PurchaseStep() {
   return (
     <div className="space-y-6">
       <section className={panel}>
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-4">
-          <span className="text-xl font-semibold text-white">Billing plan</span>
+        <div className="mb-6 max-w-sm">
+          <span className={labelCls}>Billing</span>
           <div role="group" aria-label="Billing plan" className="grid h-14 grid-cols-2 rounded-xl border border-[#1e2a45] bg-[#0a1020] p-1">
             {PLANS.map((p) => (
               <button
                 key={p.id}
                 type="button"
-                disabled={paid || busy}
+                disabled={busy}
                 onClick={() => setPlan(p.id)}
-                className={`rounded-lg px-8 text-lg font-medium transition-colors duration-200 disabled:cursor-not-allowed ${
+                className={`rounded-lg text-lg font-medium transition-colors duration-200 ${
                   plan === p.id ? "bg-[#2563eb] text-white" : "text-slate-400 hover:text-white"
                 }`}
               >
@@ -69,12 +69,14 @@ export default function PurchaseStep() {
 
         <div className="divide-y divide-[#1e2a45]">
           {MODELS.map((m) => {
+            const active = paid.includes(m.id);
             const checked = selected.includes(m.id);
+
             return (
               <div
                 key={m.id}
                 className={`-mx-3 flex flex-wrap items-center justify-between gap-4 rounded-xl px-3 py-7 transition-colors duration-200 ${
-                  checked ? "bg-[#2563eb]/6" : ""
+                  checked ? "bg-[#2563eb]/[0.06]" : ""
                 }`}
               >
                 <div className="min-w-0">
@@ -84,16 +86,16 @@ export default function PurchaseStep() {
 
                 <div className="flex items-center gap-5">
                   <span className="text-xl font-medium text-slate-200">
-                    {formatINR(planPrice(m, plan))}{suffix}
+                    {formatINR(planPrice(m, plan))}{planSuffix(plan)}
                   </span>
-                  {paid && checked ? (
+                  {active ? (
                     <Badge tone="ok">Active</Badge>
                   ) : (
                     <input
                       type="checkbox"
                       className="h-7 w-7 shrink-0 accent-[#2563eb]"
                       checked={checked}
-                      disabled={paid || busy}
+                      disabled={busy}
                       onChange={() => toggle(m.id)}
                       aria-label={`Select ${m.name}`}
                     />
@@ -114,38 +116,34 @@ export default function PurchaseStep() {
                 <span className="font-semibold text-white">
                   {selected.length} model{selected.length > 1 ? "s" : ""}
                 </span>{" "}
-                · {formatINR(subtotal)}{suffix} + GST
+                · {formatINR(subtotal)}{planSuffix(plan)} + GST
               </>
             ) : (
               <span className="text-slate-500">No models selected</span>
             )}
           </div>
 
-          {paid ? (
-            <Badge tone="ok">Paid</Badge>
-          ) : (
-            <button type="button" className={primaryBtn} disabled={selected.length === 0 || busy} onClick={pay}>
-              {busy ? "Processing…" : selected.length > 0 ? `Pay now · ${formatINR(subtotal)}${suffix}` : "Pay now"}
-            </button>
-          )}
+          <button type="button" className={primaryBtn} disabled={selected.length === 0 || busy} onClick={pay}>
+            {busy ? "Processing…" : selected.length > 0 ? `Pay now · ${formatINR(subtotal)}${planSuffix(plan)}` : "Pay now"}
+          </button>
         </div>
       </section>
 
       <InfoPanel
         title="Choosing models"
         items={[
-          <><strong className="font-medium text-white">Face Recognition</strong>, <strong className="font-medium text-white">Phone Detection</strong> and <strong className="font-medium text-white">Traffic Management</strong> can be bought together. Tick one or more, pick a monthly or yearly plan, then choose Pay now.</>,
-          <>Your selection is saved first and then paid. If payment fails you stay on this step with the reason shown, and nothing is activated.</>,
-          <>Prices shown here are for reference. GST is added at checkout.</>,
-          <>Payment must be confirmed before you can continue to the Cameras step.</>,
+          <><strong className="font-medium text-white">Active</strong> models are paid for and can be assigned to cameras.</>,
+          <>Tick one or more models, choose <strong className="font-medium text-white">Monthly</strong> or <strong className="font-medium text-white">Yearly</strong> billing, then use Pay now. The final amount is confirmed when you pay.</>,
+          <>If payment fails, the reason is shown here and your selection is kept so you can try again.</>,
+          <>At least one paid model is required to continue to the Cameras step.</>,
         ]}
       />
 
       <StepNav
         back="company"
         next="cameras"
-        canContinue={isStepDone(state, "purchase")}
-        hint="Complete payment for at least one model to continue."
+        canContinue={canProceed(setup, "purchase")}
+        hint="Purchase at least one model to continue."
       />
     </div>
   );

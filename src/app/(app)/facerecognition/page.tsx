@@ -72,7 +72,6 @@ const modes: { id: InputMode; label: string; icon: LucideIcon }[] = [
   { id: "url", label: "From URL", icon: Link2 },
 ];
 
-
 /* ------------------------------------------------------------------ */
 /* Per-source state (unchanged)                                        */
 /* ------------------------------------------------------------------ */
@@ -120,7 +119,7 @@ function useSlot<T>() {
 
 function Stats({ items, loading }: { items: string[][]; loading: boolean }) {
   return (
-    <div className="mb-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
+    <div className="mb-4 grid grid-cols-2 gap-4 xl:grid-cols-4">
       {items.map(([title, value]) => (
         <StatCard key={title} title={title} value={value} loading={loading} />
       ))}
@@ -391,26 +390,42 @@ export default function FaceRecognitionPage() {
         }
       />
 
-      <div className="relative">
+      <div className="fr-text relative flex flex-1 flex-col">
+      {/* Page-scoped text scale (~10% bump over previous scale): lifts small text
+          inside this page, including shared studio/kit components and LiveStream. */}
+      <style>{`
+        .fr-text .text-\\[10px\\],
+        .fr-text .text-\\[11px\\],
+        .fr-text .text-\\[12px\\],
+        .fr-text .text-xs { font-size: 1.25rem !important; line-height: 1.52 !important; }
+        .fr-text .text-\\[13px\\],
+        .fr-text .text-sm { font-size: 1.375rem !important; line-height: 1.56 !important; }
+        .fr-text .fr-tabs button {
+          font-size: 1.1875rem !important;
+          gap: 0.375rem;
+          padding-left: 0.5rem;
+          padding-right: 0.5rem;
+        }
+      `}</style>
 
         {activeTab === "Settings" ? (
-          <div className={`${glass} relative p-8`}>
-            <h2 className="text-lg font-semibold text-white">Recognition Settings</h2>
+          <div className={`${glass} relative p-5`}>
+            <h2 className="text-4xl font-semibold text-white">Recognition Settings</h2>
             <p className="mt-2 text-sm text-slate-400">
               Recognition threshold and detection configuration will be implemented here.
             </p>
           </div>
         ) : (
-          <div className="relative grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="relative grid flex-1 grid-cols-1 gap-5 lg:grid-cols-12">
             {/* ============================================================ */}
             {/* LEFT: control & input studio                                  */}
             {/* ============================================================ */}
-            <aside className="lg:col-span-5">
-              <div className={`${glass} flex h-full flex-col p-4 sm:p-5`}>
-                <div className="mb-5 flex items-center justify-between gap-3">
+            <aside className="flex lg:col-span-5">
+              <div className={`${glass} flex w-full flex-col p-5`}>
+                <div className="mb-4 flex items-center justify-between gap-4">
                   <div>
-                    <h2 className="text-base font-semibold text-white">Input studio</h2>
-                    <p className="mt-0.5 text-sm text-slate-400">Choose a source, then run recognition.</p>
+                    <h2 className="text-3xl font-semibold text-white">Input studio</h2>
+                    <p className="mt-1 text-sm text-slate-400">Choose a source, then run recognition.</p>
                   </div>
                   <Badge tone="slate">
                     <Eye className="h-3.5 w-3.5" /> Overlay on
@@ -418,7 +433,7 @@ export default function FaceRecognitionPage() {
                 </div>
 
                 {/* Mode tabs */}
-                <div className="flex gap-1 rounded-xl border border-[#1e2a47] bg-[#0a1020] p-1">
+                <div className="fr-tabs flex gap-1.5 rounded-xl border border-[#1e2a47] bg-[#0a1020] p-1.5">
                   <button
                     onClick={() => switchMode("camera")}
                     className={tabBtn(tabActive("live"))}
@@ -447,7 +462,7 @@ export default function FaceRecognitionPage() {
                   {inputMode === "camera" && (
                     <div className="space-y-4">
                       <div>
-                        <p className={`${sectionLabel} mb-2`}>Camera</p>
+                        <p className={`${sectionLabel} mb-2.5`}>Camera</p>
                         <CameraPicker
                           model="face"
                           selectedId={camera?.id ?? ""}
@@ -458,16 +473,16 @@ export default function FaceRecognitionPage() {
                         />
                       </div>
 
-                      <div className={`${innerCard} flex items-center justify-between gap-3 p-3.5`}>
-                        <div className="flex items-center gap-3">
-                          <span className="grid h-9 w-9 place-items-center rounded-lg border border-blue-500/30 bg-blue-500/10 text-blue-400">
+                      <div className={`${innerCard} flex items-center justify-between gap-4 p-4`}>
+                        <div className="flex items-center gap-3.5">
+                          <span className="grid h-10 w-10 place-items-center rounded-lg border border-blue-500/30 bg-blue-500/10 text-blue-400">
                             <Activity className="h-4 w-4" />
                           </span>
                           <div>
                             <p className="text-sm font-medium text-white">
                               {camera?.name ?? (liveUrl ? "Custom stream URL" : "No stream selected")}
                             </p>
-                            <p className="text-xs text-slate-500">
+                            <p className="mt-0.5 text-xs text-slate-400">
                               {hasCameraSource
                                 ? "Pick another camera or paste a URL in the viewport."
                                 : "Pick a camera, or paste a stream URL in the viewport."}
@@ -493,7 +508,7 @@ export default function FaceRecognitionPage() {
                   {/* ---------- Upload (image / video) ---------- */}
                   {isUpload && (
                     <div className="space-y-4">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2.5">
                         <button
                           onClick={() => switchMode("image")}
                           className={pillBtn(inputMode === "image")}
@@ -524,17 +539,17 @@ export default function FaceRecognitionPage() {
                                 : "border-[#2a3b63] bg-[#0b1425]/50 hover:border-blue-500/50 hover:bg-[#0b1425]"
                             }`}
                           >
-                            <span className="mb-4 grid h-11 w-11 place-items-center rounded-lg bg-[#16213a] text-slate-300">
+                            <span className="mb-3 grid h-12 w-12 place-items-center rounded-lg bg-[#16213a] text-slate-300">
                               {inputMode === "image" ? <Upload className="h-5 w-5" /> : <Film className="h-5 w-5" />}
                             </span>
-                            <h3 className="relative text-base font-semibold text-white">
+                            <h3 className="relative text-3xl font-semibold text-white">
                               {dragOver
                                 ? "Drop to load"
                                 : inputMode === "image"
                                   ? "Drop an image here"
                                   : "Drop a video here"}
                             </h3>
-                            <p className="relative mt-1 text-sm text-slate-400">or click to browse your files</p>
+                            <p className="relative mt-1.5 text-sm text-slate-400">or click to browse your files</p>
                             <p className="relative mt-1 text-xs text-slate-500">
                               {inputMode === "image" ? "Up to 10 MB" : "Up to 100 MB"}
                             </p>
@@ -544,15 +559,15 @@ export default function FaceRecognitionPage() {
                               onChange={handleFileChange}
                               className="hidden"
                             />
-                            <span className={`${btnPrimary} relative mt-5`}>Browse files</span>
+                            <span className={`${btnPrimary} relative mt-4`}>Browse files</span>
                           </label>
                         ) : (
                           <div
-                            className={`${innerCard} flex items-center gap-3 p-3.5 transition ${
+                            className={`${innerCard} flex items-center gap-4 p-4 transition ${
                               dragOver ? "border-blue-400 bg-blue-500/10" : ""
                             }`}
                           >
-                            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-emerald-500/10 text-emerald-400">
+                            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-emerald-500/10 text-emerald-400">
                               {inputMode === "image" ? (
                                 <ImageIcon className="h-5 w-5" />
                               ) : (
@@ -562,7 +577,7 @@ export default function FaceRecognitionPage() {
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-sm font-medium text-white">{slot.file?.name}</p>
                               {slot.file && (
-                                <p className="text-xs text-slate-400">
+                                <p className="mt-0.5 text-xs text-slate-400">
                                   {(slot.file.size / (1024 * 1024)).toFixed(2)} MB · drop a file to replace
                                 </p>
                               )}
@@ -578,7 +593,7 @@ export default function FaceRecognitionPage() {
                             </label>
                             <button
                               onClick={slot.reset}
-                              className="grid h-8 w-8 place-items-center rounded-md text-slate-400 transition hover:bg-rose-500/10 hover:text-rose-400"
+                              className="grid h-9 w-9 place-items-center rounded-md text-slate-400 transition hover:bg-rose-500/10 hover:text-rose-400"
                               title="Remove file"
                               aria-label="Remove file"
                             >
@@ -609,7 +624,7 @@ export default function FaceRecognitionPage() {
                   {inputMode === "url" && (
                     <div className="space-y-4">
                       <div>
-                        <p className={`${sectionLabel} mb-2`}>Image URL</p>
+                        <p className={`${sectionLabel} mb-2.5`}>Image URL</p>
                         <input
                           type="url"
                           value={sourceUrl}
@@ -617,12 +632,12 @@ export default function FaceRecognitionPage() {
                           placeholder="https://example.com/image.jpg"
                           className={`${inputCls} w-full`}
                         />
-                        <p className="mt-2 text-xs text-slate-500">
+                        <p className="mt-2 text-xs text-slate-400">
                           Enter an accessible HTTP or HTTPS image URL.
                         </p>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-3">
+                      <div className="grid grid-cols-2 gap-4">
                         <button onClick={handleUrlPreview} className={`${btnGhost} justify-center`}>
                           Preview URL
                         </button>
@@ -672,24 +687,24 @@ export default function FaceRecognitionPage() {
             {/* ============================================================ */}
             {/* RIGHT: viewport + results stage                               */}
             {/* ============================================================ */}
-            <section className="space-y-5 lg:col-span-7">
+            <section className="flex flex-col gap-5 lg:col-span-7">
               {/* ---------- Viewport ---------- */}
-              <div className={`${glass} overflow-hidden`}>
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1e2a47] px-4 py-3">
-                  <div className="flex items-center gap-2.5">
-                    <span className="grid h-8 w-8 place-items-center rounded-lg border border-blue-500/30 bg-blue-500/10 text-blue-400">
+              <div className={`${glass} flex flex-1 flex-col overflow-hidden`}>
+                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#1e2a47] px-5 py-3.5">
+                  <div className="flex items-center gap-3">
+                    <span className="grid h-9 w-9 place-items-center rounded-lg border border-blue-500/30 bg-blue-500/10 text-blue-400">
                       <ModeIcon className="h-4 w-4" />
                     </span>
-                    <h2 className="text-sm font-semibold text-white">{viewportTitle}</h2>
+                    <h2 className="text-3xl font-semibold text-white">{viewportTitle}</h2>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <StatusPill status={status} />
                   </div>
                 </div>
 
                 {/* Camera */}
                 {inputMode === "camera" && (
-                  <div className="bg-[#0b1425] p-4 sm:p-5">
+                  <div className="flex-1 bg-[#0b1425] p-5">
                     <div className={streamSkin}>
                       <LiveStream
                         key={camera?.id ?? "custom"}
@@ -776,7 +791,7 @@ export default function FaceRecognitionPage() {
                 )}
 
                 {/* Viewport footer */}
-                <div className="flex items-center justify-between gap-3 border-t border-[#1e2a47] px-4 py-2.5 text-xs text-slate-500">
+                <div className="flex items-center justify-between gap-4 border-t border-[#1e2a47] px-5 py-3.5 text-xs text-slate-400">
                   <span className="inline-flex items-center gap-1.5">
                     <Clock className="h-3.5 w-3.5" />
                     {slot.at ? `Last run ${slot.at}` : "No analysis run yet"}
@@ -787,10 +802,10 @@ export default function FaceRecognitionPage() {
 
               {/* ---------- Image results ---------- */}
               {(inputMode === "image" || inputMode === "url") && (
-                <div className={`${glass} p-4 sm:p-5`}>
-                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div className={`${glass} p-5`}>
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h2 className="text-lg font-semibold text-white">Analysis results</h2>
+                      <h2 className="text-4xl font-semibold text-white">Analysis results</h2>
                       <p className="mt-1 text-sm text-slate-400">
                         Detections with bounding boxes and recognition results.
                       </p>
@@ -819,16 +834,16 @@ export default function FaceRecognitionPage() {
                       />
                     </div>
                   ) : (
-                    <ul className="space-y-3">
+                    <ul className="space-y-4">
                       {detections.map((d, i) => (
                         <li
                           key={i}
                           className={`${innerCard} p-4 transition hover:border-blue-500/40 hover:bg-white/[0.04]`}
                         >
-                          <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div className="flex items-center gap-3">
+                          <div className="flex flex-wrap items-start justify-between gap-4">
+                            <div className="flex items-center gap-3.5">
                               <span
-                                className={`grid h-10 w-10 place-items-center rounded-lg ${
+                                className={`grid h-11 w-11 place-items-center rounded-lg ${
                                   d.recognized
                                     ? "bg-emerald-500/10 text-emerald-400"
                                     : "bg-amber-500/10 text-amber-400"
@@ -838,14 +853,14 @@ export default function FaceRecognitionPage() {
                               </span>
                               <div>
                                 <p
-                                  className={`font-medium ${
+                                  className={`text-2xl font-medium ${
                                     d.recognized ? "text-emerald-400" : "text-amber-400"
                                   }`}
                                 >
                                   {d.name}
                                 </p>
                                 {d.employeeId && (
-                                  <p className="text-[11px] text-slate-500">{d.employeeId}</p>
+                                  <p className="mt-0.5 text-xs text-slate-400">{d.employeeId}</p>
                                 )}
                               </div>
                             </div>
@@ -862,7 +877,7 @@ export default function FaceRecognitionPage() {
                             <Metric label="Detection" value={d.detectionConfidence} />
                           </div>
 
-                          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
+                          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-slate-400">
                             <span>
                               Box {d.x}, {d.y} · {d.width}×{d.height}
                             </span>
@@ -878,10 +893,10 @@ export default function FaceRecognitionPage() {
 
               {/* ---------- Video results ---------- */}
               {inputMode === "video" && (
-                <div className={`${glass} p-4 sm:p-5`}>
-                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div className={`${glass} p-5`}>
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h2 className="text-lg font-semibold text-white">Video analysis results</h2>
+                      <h2 className="text-4xl font-semibold text-white">Video analysis results</h2>
                       <p className="mt-1 text-sm text-slate-400">
                         People recognized across the video, sampled every half second.
                       </p>
@@ -906,7 +921,7 @@ export default function FaceRecognitionPage() {
 
                   {video.result && (
                     <div className={`${innerCard} mb-5 p-4`}>
-                      <h3 className="mb-3 text-sm font-semibold text-white">Best snapshot</h3>
+                      <h3 className="mb-3 text-2xl font-semibold text-white">Best snapshot</h3>
                       {snapshot ? (
                         <div className="flex flex-col gap-4 sm:flex-row">
                           <div className="relative h-[220px] w-full overflow-hidden rounded-xl border border-[#1e2a47] bg-[#0a1020] sm:w-[320px] sm:shrink-0">
@@ -936,7 +951,7 @@ export default function FaceRecognitionPage() {
                     </div>
                   )}
 
-                  <h3 className="mb-3 text-sm font-semibold text-white">Recognized people</h3>
+                  <h3 className="mb-3 text-2xl font-semibold text-white">Recognized people</h3>
                   {people.length === 0 ? (
                     <div className="rounded-xl border border-dashed border-[#243252]">
                       <EmptyState
@@ -954,24 +969,24 @@ export default function FaceRecognitionPage() {
                       />
                     </div>
                   ) : (
-                    <ul className="space-y-3">
+                    <ul className="space-y-4">
                       {people.map((p) => (
                         <li
                           key={p.name}
                           className={`${innerCard} p-4 transition hover:border-blue-500/40 hover:bg-white/[0.04]`}
                         >
-                          <div className="flex flex-wrap items-center justify-between gap-3">
-                            <div className="flex items-center gap-3">
-                              <span className="grid h-10 w-10 place-items-center rounded-lg bg-emerald-500/10 text-emerald-400">
+                          <div className="flex flex-wrap items-center justify-between gap-4">
+                            <div className="flex items-center gap-3.5">
+                              <span className="grid h-11 w-11 place-items-center rounded-lg bg-emerald-500/10 text-emerald-400">
                                 <UserCheck className="h-5 w-5" />
                               </span>
-                              <p className="font-medium text-emerald-400">{p.name}</p>
+                              <p className="text-2xl font-medium text-emerald-400">{p.name}</p>
                             </div>
                             <Chip tone="emerald">{p.matchedFrames} frames matched</Chip>
                           </div>
                           <div className="mt-4 grid gap-4 sm:grid-cols-2">
                             <Metric label="Best match" value={p.bestSimilarity} />
-                            <div className="flex items-end justify-between gap-3 text-[11px] text-slate-500 sm:justify-end sm:gap-6">
+                            <div className="flex items-end justify-between gap-4 text-xs text-slate-400 sm:justify-end">
                               <span>First seen {p.firstSeen.toFixed(1)} s</span>
                               <span>Last seen {p.lastSeen.toFixed(1)} s</span>
                             </div>

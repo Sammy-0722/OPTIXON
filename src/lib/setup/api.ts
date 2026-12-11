@@ -101,7 +101,7 @@ export async function saveCompany(c: Company) {
   return maybeSetup(await request("/api/setup/company", { method: "PUT", json: c }));
 }
 
-export async function savePurchase(input: { models: ModelId[]; plan: Plan }) {
+export async function savePurchase(input: { models: ModelId[]; plan: Plan; note?: string }) {
   return maybeSetup(await request("/api/setup/purchase", { method: "PUT", json: input }));
 }
 
@@ -121,24 +121,64 @@ export async function saveAlerts(input: { emails: string[]; phoneAlertSeconds?: 
   return maybeSetup(await request("/api/setup/alerts", { method: "PUT", json: payload }));
 }
 
+/** PUT /api/setup/models. Enable/disable purchased models. Returns the updated setup view. */
+export async function saveEnabledModels(enabledModels: ModelId[]) {
+  return maybeSetup(await request("/api/setup/models", { method: "PUT", json: { enabledModels } }));
+}
+
 /** Throws ApiError; on 400 `error.missing` lists the incomplete required steps. */
 export async function activateSetup() {
   return maybeSetup(await request("/api/setup/activate", { method: "POST" }));
 }
 
 // ---------- Cameras ----------
-function toCamera(x: unknown): Camera {
+
+/**
+ * A camera as the backend stores it (App_Data/cameras.json).
+ * Known fields are typed; every other field the server returned (traffic settings,
+ * username/password, metadata, ...) is preserved through the index signature.
+ */
+export type CameraRecord = Camera & {
+  /** Raw module ids as stored by the backend. May contain ids `modelId()` does not know (e.g. "traffic"). */
+  modules?: string[];
+  traffic?: unknown;
+  username?: string;
+  password?: string;
+  [extra: string]: unknown;
+};
+
+export type SyncResult = {
+  setup: SetupState | null;
+  /** Human readable reasons for every camera the server refused. Empty when everything was accepted. */
+  rejected: string[];
+};
+
+const newId = () =>
+  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `cam-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+/** Keeps every field the server sent. Only the fields the UI relies on are normalised. */
+function toCamera(x: unknown): CameraRecord {
   const o = obj(x);
+  const rawModules: unknown[] = Array.isArray(o.modules) ? o.modules : Array.isArray(o.models) ? o.models : [];
   return {
-    id: o.id == null ? undefined : String(o.id),
+    ...o,
+    id: o.id == null || o.id === "" ? undefined : String(o.id),
     name: str(o.name),
     url: str(o.url ?? o.streamUrl ?? o.rtspUrl ?? o.streamURL),
     location: str(o.location),
-    models: (Array.isArray(o.models) ? o.models : []).map(modelId).filter((m: ModelId | null): m is ModelId => m !== null),
+    models: rawModules.map(modelId).filter((m: ModelId | null): m is ModelId => m !== null),
+    modules: rawModules.map(str).filter(Boolean),
   };
 }
 
-export async function listCameras(): Promise<Camera[]> {
+/** GET /api/Cameras. `getCameras` is the name other pages import; `listCameras` is kept for the setup steps. */
+export async function getCameras(): Promise<CameraRecord[]> {
+  return listCameras();
+}
+
+export async function listCameras(): Promise<CameraRecord[]> {
   const raw = await request<unknown>("/api/Cameras");
   const list = Array.isArray(raw) ? raw : Array.isArray(obj(raw).cameras) ? obj(raw).cameras : Array.isArray(obj(raw).items) ? obj(raw).items : [];
   return list.map(toCamera);
@@ -155,19 +195,49 @@ export async function testCameraConnection(url: string): Promise<{ ok: boolean; 
   }
 }
 
-/** Sends the FULL camera list. Callers must only pass a list that was loaded from the backend first. */
-export async function syncCameras(cameras: Camera[]) {
-  const payload = cameras.map((c) => ({
-    ...(c.id ? { id: c.id } : {}),
-    name: c.name,
-    url: c.url,
-    location: c.location,
-    models: c.models,
-  }));
-  return maybeSetup(await request("/api/CameraMonitor/sync", { method: "POST", json: payload }));
+function describeRejected(raw: unknown): string[] {
+  const list: unknown[] = Array.isArray(obj(raw).rejected) ? obj(raw).rejected : [];
+  return list
+    .map((r) => {
+      if (typeof r === "string") return r.trim();
+      const e = obj(r);
+      const who = str(e.name ?? e.camera ?? e.id);
+      const why = str(e.reason ?? e.message ?? e.error);
+      return [who, why].filter(Boolean).join(": ");
+    })
+    .filter(Boolean);
+}
+
+/**
+ * POST /api/CameraMonitor/sync with the FULL camera list, and reports anything the server rejected.
+ * Callers must only pass a list that was loaded from the backend first (then edited).
+ * - Every field on each record (traffic, username, ...) is sent back untouched.
+ * - Cameras without an id get crypto.randomUUID().
+ * - Module ids the UI enum does not know (e.g. "traffic") are kept, not stripped. The list is sent
+ *   as both `models` and `modules` so either backend field name is satisfied.
+ */
+export async function syncCamerasWithResult(cameras: CameraRecord[]): Promise<SyncResult> {
+  const payload = cameras.map((c) => {
+    const models: string[] = (c.models ?? []).map(String);
+    const unknownModules = (c.modules ?? []).filter((m) => modelId(m) === null);
+    const modules = Array.from(new Set([...models, ...unknownModules]));
+    return { ...c, id: c.id || newId(), models: modules, modules };
+  });
+  const raw = await request<unknown>("/api/CameraMonitor/sync", { method: "POST", json: payload });
+  return { setup: maybeSetup(raw), rejected: describeRejected(raw) };
+}
+
+/** Backwards compatible wrapper used by the setup steps (CamerasStep). Prefer `syncCamerasWithResult`. */
+export async function syncCameras(cameras: CameraRecord[]) {
+  return (await syncCamerasWithResult(cameras)).setup;
 }
 
 // ---------- People ----------
+/** GET /api/FaceRecognition/people. Alias of listPeople. */
+export async function getPeople(): Promise<Person[]> {
+  return listPeople();
+}
+
 export async function listPeople(): Promise<Person[]> {
   const raw = await request<unknown>("/api/FaceRecognition/people");
   const list = Array.isArray(raw) ? raw : Array.isArray(obj(raw).people) ? obj(raw).people : Array.isArray(obj(raw).items) ? obj(raw).items : [];
@@ -218,3 +288,8 @@ export async function bulkUploadPeople(file: Blob, fileName = "people.zip"): Pro
     };
   });
 }
+
+// Types that pages commonly need together with these calls
+export type { BulkRow, Camera, Person, SetupState } from "./types";
+export const uploadPeopleBulk = bulkUploadPeople;
+export const testCamera = testCameraConnection;
