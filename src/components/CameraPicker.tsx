@@ -35,7 +35,7 @@ export default function CameraPicker({
 
   return (
     <div className="mb-4 flex flex-wrap items-center gap-3">
-      <label htmlFor="camera-picker" className="text-m font-semibold text-slate-300">
+      <label htmlFor="camera-picker" className="text-sm font-semibold text-slate-300">
         Select Camera Stream:
       </label>
       <select
@@ -43,7 +43,7 @@ export default function CameraPicker({
         value={selected?.id ?? ""}
         disabled={disabled}
         onChange={(e) => onSelect(list.find((c) => c.id === e.target.value) ?? null)}
-        className="rounded-md border border-slate-700 bg-[#18253a] px-3 py-3 text-x text-white outline-none focus:border-blue-500 disabled:opacity-60"
+        className="rounded-md border border-slate-700 bg-[#18253a] px-3 py-3 text-sm text-white outline-none focus:border-blue-500 disabled:opacity-60"
       >
         <option value="">Custom link…</option>
         {list.map((c) => (

@@ -113,14 +113,35 @@ export function normalizeSetup(raw: unknown): SetupState {
   };
 }
 
-/** Highest step (1-based) the user may open: the first required step that is not done. */
+/** The steps that exist for this setup, in wizard order. People only exists while Face Recognition is active. */
+export function visibleSteps(state: SetupState) {
+  return STEPS.filter((s) => s.slug !== "people" || hasFace(state));
+}
+
+/** The visible step after `slug` in wizard order ("activate" if there is none). */
+export function nextStep(state: SetupState, slug: StepSlug): StepSlug {
+  const from = STEPS.findIndex((s) => s.slug === slug);
+  const visible = visibleSteps(state);
+  return visible.find((s) => STEPS.indexOf(s) > from)?.slug ?? "activate";
+}
+
+/** The visible step before `slug` in wizard order ("company" if there is none). */
+export function prevStep(state: SetupState, slug: StepSlug): StepSlug {
+  const from = STEPS.findIndex((s) => s.slug === slug);
+  const before = visibleSteps(state).filter((s) => STEPS.indexOf(s) < from);
+  return before[before.length - 1]?.slug ?? "company";
+}
+
+/** Highest step the user may open: the first required step that is not done.
+ *  Returns the step's `n` from STEPS (not its position among the visible steps). */
 export function frontierStep(state: SetupState): number {
   const last = STEPS.length;
   if (state.activated) return last;
-  if (state.steps.length === 0) return Math.min(Math.max(state.currentStep, 1), last);
-  const blocking = new Set<StepSlug>(state.missing);
-  for (const s of state.steps) if (s.required && !s.done) blocking.add(s.slug);
-  blocking.delete("activate");
+  if (state.steps.length === 0) {
+    const n = Math.min(Math.max(state.currentStep, 1), last);
+    return STEPS[n - 1].slug === "people" && !hasFace(state) ? n + 1 : n;
+  }
+  const blocking = new Set<StepSlug>(missingSlugs(state));
   const ns = STEPS.filter((s) => blocking.has(s.slug)).map((s) => s.n);
   return ns.length ? Math.min(...ns) : last;
 }
@@ -131,7 +152,7 @@ export function isStepDone(state: SetupState, slug: StepSlug): boolean {
 }
 
 /** Can the user move on from this step? True when it is done, or when the backend says it isn't required
- *  (for example People when Face Recognition isn't active). Accepts a slug or the 1-based step number. */
+ *  (for example People when Face Recognition isn't active). Accepts a slug or the step's `n`. */
 export function canProceed(state: SetupState, step: StepSlug | number): boolean {
   const slug = typeof step === "number" ? STEPS.find((s) => s.n === step)?.slug : step;
   if (!slug) return false;
@@ -141,7 +162,7 @@ export function canProceed(state: SetupState, step: StepSlug | number): boolean 
 }
 
 export function checklist(state: SetupState) {
-  return STEPS.filter((s) => s.slug !== "activate").map((s) => {
+  return visibleSteps(state).filter((s) => s.slug !== "activate").map((s) => {
     const st = state.steps.find((x) => x.slug === s.slug);
     return { slug: s.slug, label: s.label, done: st?.done ?? false, required: st?.required ?? true };
   });
@@ -189,11 +210,11 @@ export function stepInfo(state: SetupState, slug: StepSlug) {
 }
 
 /** Required steps that are not finished yet (from steps[] and missing[]), in wizard order. Never includes "activate". */
-export function missingSlugs(state: SetupState): StepSlug[] {
-  const out = new Set<StepSlug>(state.missing);
+export function missingSlugs(state: SetupState, extra: StepSlug[] = []): StepSlug[] {
+  const out = new Set<StepSlug>([...state.missing, ...extra]);
   for (const s of state.steps) if (s.required && !s.done) out.add(s.slug);
   out.delete("activate");
-  return STEPS.filter((s) => out.has(s.slug)).map((s) => s.slug);
+  return visibleSteps(state).filter((s) => out.has(s.slug)).map((s) => s.slug);
 }
 
 /** Models that have been paid for, whether or not they are switched on. Empty until payment. */

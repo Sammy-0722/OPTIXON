@@ -11,10 +11,10 @@ export default function AdminPage({
   children: ReactNode;
 }) {
   return (
-    <div className="min-h-screen bg-[#0b1425] p-6 lg:p-8">
+    <div className="min-h-screen bg-[#0b1425] p-6 lg:p-6">
       <div className="mb-8">
-        <h1 className="text-[40px] font-bold text-white">{title}</h1>
-        <p className="mt-1 text-[19px] text-slate-400">{subtitle}</p>
+        <h1 className="text-2xl font-bold text-white">{title}</h1>
+        <p className="mt-1 text-sm text-slate-400">{subtitle}</p>
       </div>
       {children}
     </div>

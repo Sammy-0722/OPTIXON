@@ -94,7 +94,7 @@ function Inner({ children }: { children: ReactNode }) {
     [state, purchased, active, setEnabled, refresh, sync]
   );
 
-  if (error) return <div className="p-8 text-slate-400">{error}</div>;
+  if (error) return <div className="p-6 text-slate-400">{error}</div>;
   if (!ready || blocked) return null;
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

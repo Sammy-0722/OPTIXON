@@ -5,9 +5,11 @@ import { useSetup } from "../SetupProvider";
 import { Banner, StepNav } from "../ui";
 import InfoPanel, { Code } from "../InfoPanel";
 import { errorMessage, listCameras, syncCameras, testCameraConnection } from "@/lib/setup/api";
-import { isStepDone } from "@/lib/setup/progress";
-import { modelName } from "@/lib/setup/types";
-import type { Camera, ModelId } from "@/lib/setup/types";
+import { isStepDone, prevStep } from "@/lib/setup/progress";
+import { modelName, newId } from "@/lib/setup/types";
+import type {  ModelId } from "@/lib/setup/types";
+
+import type { CameraRecord } from "@/lib/setup/api";
 import {
   panelSm, cardTitle, labelCls, mutedCls, controlCls, checkRow, checkBox,
   primaryBtn, ghostBtn, smallBtn, chip,
@@ -30,7 +32,7 @@ function calibrationFiles(value: unknown, path = ""): { label: string; file: str
 
 export default function CamerasStep({ isWizard = true }: { isWizard?: boolean }) {
   const { state, sync } = useSetup();
-  const [cameras, setCameras] = useState<Camera[]>([]);
+const [cameras, setCameras] = useState<CameraRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false); // never sync a list that was not loaded from the backend
   const [loadError, setLoadError] = useState("");
@@ -62,7 +64,8 @@ export default function CamerasStep({ isWizard = true }: { isWizard?: boolean })
       setLoading(false);
     }
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  // Start the first load in a promise callback, so no state is set in the effect body.
+  useEffect(() => { void Promise.resolve().then(load); }, [load]);
 
   function reset() {
     setEditId(null);
@@ -78,7 +81,7 @@ export default function CamerasStep({ isWizard = true }: { isWizard?: boolean })
     setModels((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
 
   /** Send the full list, then reload from the backend and refresh setup progress. */
-  async function persist(next: Camera[]) {
+ async function persist(next: CameraRecord[]) { 
     const res = await syncCameras(next);
     const refreshed = await listCameras();
     setCameras(refreshed);
@@ -108,14 +111,8 @@ export default function CamerasStep({ isWizard = true }: { isWizard?: boolean })
         return setError(t.message);
       }
       setTest(null);
-      const id = editId ?? crypto.randomUUID();
-      const entry: Camera = {
-        id,
-        name: name.trim(),
-        url: streamUrl.trim(),
-        location: location.trim(),
-        models,
-      };
+      const id = editId ?? newId();
+     const entry: CameraRecord = { id, name: name.trim(), url: streamUrl.trim(), location: location.trim(), models };
       const next = editId
         ? cameras.map((c) => (c.id === editId ? { ...c, ...entry, id } : c))
         : [...cameras, entry];
@@ -160,14 +157,14 @@ export default function CamerasStep({ isWizard = true }: { isWizard?: boolean })
   const clearBanner = () => { if (banner) setBanner(""); };
 
   return (
-    <div className="space-y-6">
-      <div className="grid items-start gap-6 lg:grid-cols-12">
+    <div className="space-y-3">
+      <div className="grid items-start gap-4 lg:grid-cols-12">
         {/* Left: form + guidance */}
-        <div className="space-y-6 lg:col-span-7">
+        <div className="space-y-4 lg:col-span-7">
           <section className={panelSm}>
             <h2 className={cardTitle}>{editId ? "Edit camera" : "Add a camera"}</h2>
 
-            <div className="space-y-7">
+            <div className="space-y-3">
               <div>
                 <label htmlFor="cam-name" className={labelCls}>Camera name</label>
                 <input id="cam-name" className={controlCls} value={name}
@@ -209,7 +206,7 @@ export default function CamerasStep({ isWizard = true }: { isWizard?: boolean })
               {error && <Banner tone="err">{error}</Banner>}
               {banner && <Banner tone="ok">{banner}</Banner>}
 
-              <div className="flex flex-wrap items-center gap-3 border-t border-[#1e2a45] pt-6">
+              <div className="flex flex-wrap items-center gap-3 border-t border-[#1e2a45] pt-4">
                 <button type="button" className={ghostBtn} onClick={runTest} disabled={busy || !streamUrl.trim()}>
                   Test connection
                 </button>
@@ -236,14 +233,14 @@ export default function CamerasStep({ isWizard = true }: { isWizard?: boolean })
         </div>
 
         {/* Right: list + guidance */}
-        <div className="space-y-6 lg:sticky lg:top-24 lg:col-span-5">
+        <div className="space-y-4 lg:sticky lg:top-24 lg:col-span-5">
           <section className={panelSm}>
             <h2 className={cardTitle}>Cameras ({cameras.length})</h2>
 
             {loading ? (
               <p className={mutedCls}>Loading cameras…</p>
             ) : loadError ? (
-              <div className="space-y-4">
+              <div className="space-y-3">
                 <Banner tone="err">{loadError}</Banner>
                 <button type="button" className={smallBtn} onClick={load}>Retry</button>
               </div>
@@ -254,11 +251,11 @@ export default function CamerasStep({ isWizard = true }: { isWizard?: boolean })
                 {cameras.map((c) => {
                   const files = c.models.includes("traffic") ? calibrationFiles(c) : [];
                   return (
-                    <div key={c.id ?? c.url} className="space-y-4 py-6 first:pt-0 last:pb-0">
+                    <div key={c.id ?? c.url} className="space-y-2 py-3 first:pt-0 last:pb-0">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <div className="truncate text-xl font-semibold text-white">{c.name}</div>
-                          <div className="mt-1.5 truncate text-base text-slate-500">
+                          <div className="truncate text-sm font-semibold text-white">{c.name}</div>
+                          <div className="mt-1.5 truncate text-xs text-slate-500">
                             {c.location || "No location"} · {c.url}
                           </div>
                         </div>
@@ -300,8 +297,8 @@ export default function CamerasStep({ isWizard = true }: { isWizard?: boolean })
 
       {isWizard && (
         <StepNav
-          back="purchase"
-          next="people"
+          back={prevStep(state, "cameras")}
+          next="alerts"
           canContinue={isStepDone(state, "cameras")}
           hint="Add at least one camera to continue."
         />

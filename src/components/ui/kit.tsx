@@ -31,7 +31,7 @@ export const segBtn = (active: boolean) =>
 /* ---------- layout ---------- */
 export function PageContainer({ children }: { children: ReactNode }) {
   return (
-    <div className="mx-auto w-full max-w-[1920px] px-4 py-3 sm:px-4 lg:px-10 lg:py-8 2xl:px-16">
+    <div className="mx-auto w-full max-w-[1920px] px-4 py-2 sm:px-4 lg:px-10 lg:py-8 2xl:px-16">
       {children}
     </div>
   );
@@ -53,12 +53,12 @@ export function PageHeader({
   return (
     <div className="mb-3 flex flex-col justify-between gap-3 border-b border-white/[0.08] pb-3 lg:flex-row lg:items-center">
       <div className="flex items-center gap-3">
-        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-blue-500/30 bg-blue-500/10 text-blue-400 shadow-[0_0_28px_-8px_rgba(37,99,235,0.7)]">
+        <span className="grid h-10 w-12 shrink-0 place-items-center rounded-xl border border-blue-500/30 bg-blue-500/10 text-blue-400 shadow-[0_0_28px_-8px_rgba(37,99,235,0.7)]">
           <Icon className="h-6 w-6" />
         </span>
         <div>
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">{title}</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-white sm:text-2xl">{title}</h1>
             {badge}
           </div>
           <p className="mt-1 text-sm text-slate-400">{subtitle}</p>

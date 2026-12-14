@@ -1,17 +1,12 @@
-import { SetupState } from "./types";
+import { EMPTY_STATE } from "./types";
+import type { SetupState } from "./types";
+import { getSetup } from "./api";
 
-// TODO: scope per user, e.g. `optixon.setup.v1:${userId}`, once real auth exists.
-const KEY = "optixon.setup.v1";
+// TODO: scope per user, e.g. `optixon.setup.v2:${userId}`, once real auth exists.
+// v2: the SetupState shape changed, so old v1 data is ignored.
+const KEY = "optixon.setup.v2";
 
-export const EMPTY_STATE: SetupState = {
-  company: null,
-  activeModels: [],
-  purchaseNote: "",
-  cameras: [],
-  people: [],
-  alerts: null,
-  activated: false,
-};
+export { EMPTY_STATE };
 
 export function loadSetup(): SetupState {
   if (typeof window === "undefined") return EMPTY_STATE;
@@ -38,5 +33,5 @@ export const resetSetup = () => {
 export const isSetupActivated = () => loadSetup().activated;
 
 /** Call after login / signup succeeds. */
-export const getPostAuthRoute = (): "/dashboard" | "/setup" =>
-  isSetupActivated() ? "/dashboard" : "/setup";
+export const getPostAuthRoute = async (): Promise<"/dashboard" | "/setup"> =>
+  (await getSetup()).activated ? "/dashboard" : "/setup";

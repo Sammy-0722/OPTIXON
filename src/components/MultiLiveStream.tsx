@@ -199,11 +199,11 @@ export function ResultTable({
       <table className="w-full min-w-[560px] text-left text-xs">
         <thead className="bg-[#172338] text-slate-400">
           <tr>
-            <th className="p-3 text-[16px]">Name</th>
-            <th className="p-3 text-[16px]">Phone in hand</th>
-            <th className="p-3 text-[16px]">First seen</th>
-            <th className="p-3 text-[16px]">Last seen</th>
-            <th className="p-3 text-[16px]">Timestamp</th>
+            <th className="p-3 text-xs">Name</th>
+            <th className="p-3 text-xs">Phone in hand</th>
+            <th className="p-3 text-xs">First seen</th>
+            <th className="p-3 text-xs">Last seen</th>
+            <th className="p-3 text-xs">Timestamp</th>
           </tr>
         </thead>
         <tbody>
@@ -258,9 +258,9 @@ export function ObjectTable({
       <table className="w-full min-w-[400px] text-left text-xs">
         <thead className="bg-[#172338] text-slate-400">
           <tr>
-            <th className="p-3 text-[18px]">Object detected</th>
-            <th className="p-3 text-[18px]">First seen</th>
-            <th className="p-3 text-[18px]">Last seen</th>
+            <th className="p-3 text-xs">Object detected</th>
+            <th className="p-3 text-xs">First seen</th>
+            <th className="p-3 text-xs">Last seen</th>
           </tr>
         </thead>
         <tbody>
@@ -320,7 +320,7 @@ function SnapshotPlaylist({
 }) {
   if (snaps.length === 0) {
     return (
-      <p className="flex min-h-[260px] items-center justify-center rounded-xl border border-dashed border-slate-700 bg-[#101b2e] p-8 text-center text-sm text-slate-500">
+      <p className="flex min-h-[260px] items-center justify-center rounded-xl border border-dashed border-slate-700 bg-[#101b2e] p-6 text-center text-sm text-slate-500">
         {emptyText}
       </p>
     );
@@ -1002,10 +1002,10 @@ export default function MultiLiveStream({
     // Makes the video and snapshot fill their space, and the tables easier to read
     const fill =
       "[&>*]:!w-full [&_img]:!h-auto [&_img]:!w-full [&_img]:!max-h-none [&_img]:!max-w-none";
-    const bigTable = "[&_table]:!text-sm [&_th]:!p-4 [&_td]:!p-4";
+    const bigTable = "[&_table]:!text-sm [&_th]:!p-3 [&_td]:!p-3";
 
     return (
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_460px]">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         {/* Left: stream, status, results */}
         <div className="min-w-0">
           {error && (
@@ -1020,7 +1020,7 @@ export default function MultiLiveStream({
           )}
 
           <div
-            className={`flex min-h-[560px] items-center justify-center overflow-hidden rounded-xl border border-slate-800 bg-black p-1 ${fill}`}
+            className={`flex min-h-[420px] items-center justify-center overflow-hidden rounded-xl border border-slate-800 bg-black p-1 ${fill}`}
           >
             {running ? (
               <OverlayImage src={streamSrc} boxes={boxes} />
@@ -1094,7 +1094,7 @@ export default function MultiLiveStream({
                         <tr>
                           <td
                             colSpan={4}
-                            className="p-8 text-center text-slate-500"
+                            className="p-6 text-center text-slate-500"
                           >
                             No registered person recognized yet.
                           </td>
@@ -1181,14 +1181,14 @@ export default function MultiLiveStream({
         {running ? (
           <button
             onClick={stop}
-            className="rounded-md bg-red-600 px-5 py-3 text-xs font-semibold hover:bg-red-500"
+            className="rounded-md bg-red-600 px-3.5 py-2 text-xs font-semibold hover:bg-red-500"
           >
             Stop
           </button>
         ) : (
           <button
             onClick={start}
-            className="rounded-md bg-blue-600 px-7 py-5 text-l font-semibold hover:bg-blue-500"
+            className="rounded-md bg-blue-600 px-3.5 py-2 text-base font-semibold hover:bg-blue-500"
           >
             Start
           </button>
@@ -1202,7 +1202,7 @@ export default function MultiLiveStream({
       )}
 
       {alertText && (
-        <p className="mt-3 rounded-md border border-red-500/50 bg-red-500/15 p-3 text-m font-semibold text-red-300">
+        <p className="mt-3 rounded-md border border-red-500/50 bg-red-500/15 p-3 text-sm font-semibold text-red-300">
           ⚠ {alertText}
         </p>
       )}
@@ -1211,13 +1211,13 @@ export default function MultiLiveStream({
         {running ? (
           <OverlayImage src={streamSrc} boxes={boxes} />
         ) : (
-          <p className="text-x text-slate-500">
+          <p className="text-sm text-slate-500">
             Paste a link and press Start.
           </p>
         )}
       </div>
 
-      <div className="mt-3 flex flex-wrap gap-4 text-x text-slate-400">
+      <div className="mt-3 flex flex-wrap gap-4 text-sm text-slate-400">
         <span
           className={
             running ? "text-emerald-400" : "text-slate-500 font-semibold"
@@ -1234,7 +1234,7 @@ export default function MultiLiveStream({
           );
         })}
         {running && timer && (
-          <span className="text-amber-400 text-2xl">
+          <span className="text-amber-400">
             Timer: {timer.name} {Math.floor(timer.seconds)}s / {LIMIT_SECONDS}s
           </span>
         )}
@@ -1243,7 +1243,7 @@ export default function MultiLiveStream({
       {modelIds.includes("phone") && (
         <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <div>
-            <h3 className="mb-2 text-2xl font-semibold text-slate-300">
+            <h3 className="mb-2 text-base font-semibold text-slate-300">
               Snapshots
               {savedFile && (
                 <span className="ml-2 text-emerald-400">
@@ -1276,14 +1276,14 @@ export default function MultiLiveStream({
           <div>
             {faceOn && (
               <>
-                <h3 className="mb-2 text-x font-semibold text-slate-300">
+                <h3 className="mb-2 text-sm font-semibold text-slate-300">
                   Phone in hand (with a person)
                 </h3>
                 <ResultTable rows={personRows} fmt={clock} />
               </>
             )}
 
-            <h3 className="mb-2 mt-4 text-[20px] font-bold text-slate-300">
+            <h3 className="mb-2 mt-4 text-base font-bold text-slate-300">
               {faceOn
                 ? "Phone detected (no person in frame)"
                 : "Objects detected"}

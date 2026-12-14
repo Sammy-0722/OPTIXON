@@ -2,11 +2,12 @@ export type ModelId = "face" | "phone" | "traffic";
 export type Plan = "monthly" | "yearly";
 export type StepSlug = "company" | "purchase" | "cameras" | "people" | "alerts" | "activate";
 
+/** Wizard order. "people" is only shown when Face Recognition is active (see visibleSteps in progress.ts). */
 export const STEPS: ReadonlyArray<{ n: number; slug: StepSlug; label: string }> = [
   { n: 1, slug: "company", label: "Company" },
   { n: 2, slug: "purchase", label: "Purchase" },
-  { n: 3, slug: "cameras", label: "Cameras" },
-  { n: 4, slug: "people", label: "People" },
+  { n: 3, slug: "people", label: "People" },
+  { n: 4, slug: "cameras", label: "Cameras" },
   { n: 5, slug: "alerts", label: "Alerts" },
   { n: 6, slug: "activate", label: "Activate" },
 ];
@@ -58,6 +59,21 @@ export function stepSlug(raw: unknown): StepSlug | null {
     activate: "activate", activation: "activate",
   };
   return map[k] ?? null;
+}
+
+/** UUID v4 that also works on plain http:// LAN addresses, where crypto.randomUUID does not exist. */
+export function newId(): string {
+  if (typeof globalThis.crypto?.randomUUID === "function") return globalThis.crypto.randomUUID();
+  const bytes = new Uint8Array(16);
+  if (typeof globalThis.crypto?.getRandomValues === "function") {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 export const formatINR = (n: number) => "₹" + new Intl.NumberFormat("en-IN").format(n);

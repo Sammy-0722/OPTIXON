@@ -293,20 +293,6 @@ export default function ModelWorkspace({
       />
 
       <div className="mw-text relative flex flex-1 flex-col">
-        <style>{`
-          .mw-text .text-\\[10px\\],
-          .mw-text .text-\\[11px\\],
-          .mw-text .text-\\[12px\\],
-          .mw-text .text-xs { font-size: 1.2125rem !important; line-height: 1.5 !important; }
-          .mw-text .text-\\[13px\\],
-          .mw-text .text-sm { font-size: 1.33375rem !important; line-height: 1.54 !important; }
-          .mw-text .mw-tabs button {
-            font-size: 1.151875rem !important;
-            gap: 0.375rem;
-            padding-left: 0.5rem;
-            padding-right: 0.5rem;
-          }
-        `}</style>
 
         <div className="relative grid flex-1 grid-cols-1 gap-5 lg:grid-cols-12">
           {/* ============================================================ */}
@@ -315,7 +301,7 @@ export default function ModelWorkspace({
           <aside className="flex lg:col-span-5">
             <div className={`${glass} flex w-full flex-col p-5`}>
               <div className="mb-4">
-                <h2 className="text-2xl font-semibold text-white">Input studio</h2>
+                <h2 className="text-lg font-semibold text-white">Input studio</h2>
                 <p className="mt-1 text-sm text-slate-400">Choose a source, then run the selected models.</p>
               </div>
 
@@ -411,7 +397,7 @@ export default function ModelWorkspace({
                           <span className="mb-3 grid h-12 w-12 place-items-center rounded-lg bg-[#16213a] text-slate-300">
                             {source === "image" ? <Upload className="h-5 w-5" /> : <Film className="h-5 w-5" />}
                           </span>
-                          <h3 className="relative text-2xl font-semibold text-white">
+                          <h3 className="relative text-base font-semibold text-white">
                             {dragOver
                               ? "Drop to load"
                               : source === "image"
@@ -503,7 +489,7 @@ export default function ModelWorkspace({
                   <span className="grid h-9 w-9 place-items-center rounded-lg border border-blue-500/30 bg-blue-500/10 text-blue-400">
                     <SourceIcon className="h-4 w-4" />
                   </span>
-                  <h2 className="text-2xl font-semibold text-white">{viewportTitle}</h2>
+                  <h2 className="text-lg font-semibold text-white">{viewportTitle}</h2>
                 </div>
                 <div className="flex flex-wrap items-center gap-2.5">
                   <StatusPill status={status} />
@@ -626,7 +612,7 @@ export default function ModelWorkspace({
 
                 {has("face") && !has("phone") && (faceImage || faceVideo) && (
                   <div>
-                    <h2 className="mb-4 text-2xl font-semibold text-white">Face recognition</h2>
+                    <h2 className="mb-4 text-lg font-semibold text-white">Face recognition</h2>
 
                     {faceImage &&
                       (faceImage.detections.length === 0 ? (
@@ -721,7 +707,7 @@ export default function ModelWorkspace({
 
                 {has("phone") && (phoneImage || phoneVideo) && (
                   <div>
-                    <h2 className="mb-4 text-2xl font-semibold text-white">
+                    <h2 className="mb-4 text-lg font-semibold text-white">
                       {has("face") ? "Face + phone detection" : "Phone detection"}
                     </h2>
 

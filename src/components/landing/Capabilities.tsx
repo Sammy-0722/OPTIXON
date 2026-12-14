@@ -16,7 +16,7 @@ export default function Capabilities() {
   return (
     <section id="capabilities" className="scroll-mt-24 border-t border-white/[0.06] py-24">
       <div className="mx-auto max-w-[1920px] px-4 sm:px-6 lg:px-10 2xl:px-16">
-        <h2 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">Pricing and capabilities</h2>
+        <h2 className="text-lg font-bold tracking-tight text-white sm:text-lg">Pricing and capabilities</h2>
         <p className="mt-3 text-slate-400">Monthly price per model, GST extra.</p>
 
         <div className="mt-12 grid gap-4 md:grid-cols-3">
@@ -26,7 +26,7 @@ export default function Capabilities() {
                 <h3 className="font-semibold text-white">{m.name}</h3>
                 <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs text-emerald-400">Available</span>
               </div>
-              <p className="mt-4 text-3xl font-bold text-white">
+              <p className="mt-4 text-2xl font-bold text-white">
                 {m.price} <span className="text-sm font-normal text-slate-500">/ month</span>
               </p>
               <ul className="mt-5 flex-1 space-y-2.5">

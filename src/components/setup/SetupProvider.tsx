@@ -1,12 +1,10 @@
 "use client";
 
-import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { errorMessage, getSetup } from "@/lib/setup/api";
+import { createContext, Fragment, ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { errorMessage, getPeopleRaw, getSetup, startNewSetup } from "@/lib/setup/api";
 import { frontierStep } from "@/lib/setup/progress";
 import { EMPTY_STATE } from "@/lib/setup/types";
 import type { Camera, SetupState } from "@/lib/setup/types";
-
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5015";
 
 interface Ctx {
   state: SetupState;
@@ -25,6 +23,8 @@ interface Ctx {
   refresh: () => Promise<SetupState | null>;
   /** Apply a setup payload returned by a mutation, or refetch when the mutation returned none. */
   sync: (next: SetupState | null) => Promise<SetupState | null>;
+  /** Ask the server for a brand-new, empty company and switch every step to it. Resolves false on failure. */
+  startNewCompany: () => Promise<boolean>;
 }
 
 const SetupContext = createContext<Ctx | null>(null);
@@ -35,18 +35,19 @@ export function SetupProvider({ children }: { children: ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [peopleError, setPeopleError] = useState("");
+  const [epoch, setEpoch] = useState(0); // bumped when a new company starts: re-mounts every step
   const seq = useRef(0);
+  const peopleSeq = useRef(0);
 
   const loadPeople = useCallback(async () => {
+    const mine = ++peopleSeq.current;
     try {
-      const res = await fetch(`${API}/api/FaceRecognition/people`, { cache: "no-store" });
-      if (!res.ok) throw new Error(`Could not load people (${res.status})`);
-      const data = await res.json();
-      if (!Array.isArray(data)) throw new Error("The people response is not a list.");
-      setPeople(data);
+      const list = await getPeopleRaw(); // same auth/credentials as every other API call
+      if (mine !== peopleSeq.current) return; // a newer load (or a company switch) superseded this one
+      setPeople(list);
       setPeopleError("");
     } catch (e) {
-      setPeopleError(errorMessage(e));
+      if (mine === peopleSeq.current) setPeopleError(errorMessage(e));
     }
   }, []);
 
@@ -82,10 +83,35 @@ export function SetupProvider({ children }: { children: ReactNode }) {
     [refresh, loadPeople]
   );
 
+  const startNewCompany = useCallback(async () => {
+    try {
+      // Server first: only drop what is on screen once the new company really exists.
+      const fresh = await startNewSetup();
+      seq.current++;
+      peopleSeq.current++; // anything still loading belongs to the previous company
+      setState(fresh ?? EMPTY_STATE);
+      setPeople([]);
+      setLoadError("");
+      setPeopleError("");
+      setEpoch((n) => n + 1);
+      if (fresh) await loadPeople();
+      else await refresh();
+      return true;
+    } catch (e) {
+      setLoadError(errorMessage(e, "Could not start a new company."));
+      return false;
+    }
+  }, [loadPeople, refresh]);
+
   // Hydration happens only after mount, so server HTML and the first client render are identical.
+  // The first load starts in a promise callback, so no state is set in the effect body.
   useEffect(() => {
     let alive = true;
-    refresh().finally(() => alive && setHydrated(true));
+    void Promise.resolve()
+      .then(refresh)
+      .finally(() => {
+        if (alive) setHydrated(true);
+      });
     return () => {
       alive = false;
     };
@@ -103,9 +129,11 @@ export function SetupProvider({ children }: { children: ReactNode }) {
         loadError: loadError || peopleError,
         refresh,
         sync,
+        startNewCompany,
       }}
     >
-      {children}
+      {/* PurchaseStep, AlertsStep, CompanyStep and CamerasStep copy data into local state on mount; re-mounting drops it. */}
+      <Fragment key={epoch}>{children}</Fragment>
     </SetupContext.Provider>
   );
 }

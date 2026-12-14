@@ -2,7 +2,16 @@ import { isSetupPayload, normalizeSetup } from "./progress";
 import { modelId, stepSlug } from "./types";
 import type { BulkRow, Camera, Company, ModelId, Person, Plan, SetupState, StepSlug } from "./types";
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000").replace(/\/+$/, "");
+function apiBase(): string {
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL.replace(/\/+$/, "");
+  }
+  if (typeof window !== "undefined") {
+    return `${window.location.protocol}//${window.location.hostname}:5015`;
+  }
+  return "http://localhost:5015";
+}
+
 const WITH_CREDENTIALS = process.env.NEXT_PUBLIC_API_CREDENTIALS === "true";
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -20,7 +29,8 @@ export class ApiError extends Error {
   }
 }
 
-export const errorMessage = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong. Please try again.");
+export const errorMessage = (e: unknown, fallback = "Something went wrong. Please try again.") =>
+  e instanceof Error && e.message ? e.message : fallback;
 
 function messageFrom(data: unknown, status: number): string {
   if (typeof data === "string" && data.trim() && data.length < 300) return data.trim();
@@ -48,13 +58,21 @@ function messageFrom(data: unknown, status: number): string {
 function authToken(): string | null {
   if (typeof window === "undefined") return null;
   try {
-    return window.localStorage.getItem("token") ?? window.localStorage.getItem("accessToken");
+    return (
+      window.localStorage.getItem("optixon_auth_token") ??
+      window.localStorage.getItem("token") ??
+      window.localStorage.getItem("accessToken")
+    );
   } catch {
     return null;
   }
 }
 
-async function request<T = unknown>(path: string, opts: { method?: string; json?: unknown; form?: FormData } = {}): Promise<T> {
+async function request<T = unknown>(
+  path: string,
+  opts: { method?: string; json?: unknown; form?: FormData } = {},
+  { redirectOn401 = true }: { redirectOn401?: boolean } = {},
+): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   const token = authToken();
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -67,7 +85,7 @@ async function request<T = unknown>(path: string, opts: { method?: string; json?
 
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}${path}`, {
+    res = await fetch(`${apiBase()}${path}`, {
       method: opts.method ?? "GET",
       headers,
       body,
@@ -83,7 +101,7 @@ async function request<T = unknown>(path: string, opts: { method?: string; json?
     try { data = JSON.parse(text); } catch { data = text; }
   }
   if (!res.ok) {
-    if (res.status === 401 && typeof window !== "undefined") window.location.assign("/login");
+    if (res.status === 401 && redirectOn401 && typeof window !== "undefined") window.location.assign("/login");
     throw new ApiError(res.status, messageFrom(data, res.status), data);
   }
   return data as T;
@@ -133,11 +151,6 @@ export async function activateSetup() {
 
 // ---------- Cameras ----------
 
-/**
- * A camera as the backend stores it (App_Data/cameras.json).
- * Known fields are typed; every other field the server returned (traffic settings,
- * username/password, metadata, ...) is preserved through the index signature.
- */
 export type CameraRecord = Camera & {
   /** Raw module ids as stored by the backend. May contain ids `modelId()` does not know (e.g. "traffic"). */
   modules?: string[];
@@ -208,14 +221,6 @@ function describeRejected(raw: unknown): string[] {
     .filter(Boolean);
 }
 
-/**
- * POST /api/CameraMonitor/sync with the FULL camera list, and reports anything the server rejected.
- * Callers must only pass a list that was loaded from the backend first (then edited).
- * - Every field on each record (traffic, username, ...) is sent back untouched.
- * - Cameras without an id get crypto.randomUUID().
- * - Module ids the UI enum does not know (e.g. "traffic") are kept, not stripped. The list is sent
- *   as both `models` and `modules` so either backend field name is satisfied.
- */
 export async function syncCamerasWithResult(cameras: CameraRecord[]): Promise<SyncResult> {
   const payload = cameras.map((c) => {
     const models: string[] = (c.models ?? []).map(String);
@@ -287,6 +292,21 @@ export async function bulkUploadPeople(file: Blob, fileName = "people.zip"): Pro
       message: str(o.message ?? o.error) || undefined,
     };
   });
+}
+
+/** POST /api/setup/new */
+export async function startNewSetup() {
+  return maybeSetup(await request("/api/setup/new", { method: "POST" }, { redirectOn401: false }));
+}
+
+/** GET /api/FaceRecognition/people with the raw records, sent through `request` so it carries the token. */
+export async function getPeopleRaw(): Promise<any[]> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const raw = await request<unknown>("/api/FaceRecognition/people");
+  if (Array.isArray(raw)) return raw;
+  const o = obj(raw);
+  if (Array.isArray(o.people)) return o.people;
+  if (Array.isArray(o.items)) return o.items;
+  throw new Error("The people response is not a list.");
 }
 
 // Types that pages commonly need together with these calls

@@ -393,24 +393,10 @@ export default function FaceRecognitionPage() {
       <div className="fr-text relative flex flex-1 flex-col">
       {/* Page-scoped text scale (~10% bump over previous scale): lifts small text
           inside this page, including shared studio/kit components and LiveStream. */}
-      <style>{`
-        .fr-text .text-\\[10px\\],
-        .fr-text .text-\\[11px\\],
-        .fr-text .text-\\[12px\\],
-        .fr-text .text-xs { font-size: 1.25rem !important; line-height: 1.52 !important; }
-        .fr-text .text-\\[13px\\],
-        .fr-text .text-sm { font-size: 1.375rem !important; line-height: 1.56 !important; }
-        .fr-text .fr-tabs button {
-          font-size: 1.1875rem !important;
-          gap: 0.375rem;
-          padding-left: 0.5rem;
-          padding-right: 0.5rem;
-        }
-      `}</style>
 
         {activeTab === "Settings" ? (
           <div className={`${glass} relative p-5`}>
-            <h2 className="text-4xl font-semibold text-white">Recognition Settings</h2>
+            <h2 className="text-lg font-semibold text-white">Recognition Settings</h2>
             <p className="mt-2 text-sm text-slate-400">
               Recognition threshold and detection configuration will be implemented here.
             </p>
@@ -424,7 +410,7 @@ export default function FaceRecognitionPage() {
               <div className={`${glass} flex w-full flex-col p-5`}>
                 <div className="mb-4 flex items-center justify-between gap-4">
                   <div>
-                    <h2 className="text-3xl font-semibold text-white">Input studio</h2>
+                    <h2 className="text-lg font-semibold text-white">Input studio</h2>
                     <p className="mt-1 text-sm text-slate-400">Choose a source, then run recognition.</p>
                   </div>
                   <Badge tone="slate">
@@ -542,7 +528,7 @@ export default function FaceRecognitionPage() {
                             <span className="mb-3 grid h-12 w-12 place-items-center rounded-lg bg-[#16213a] text-slate-300">
                               {inputMode === "image" ? <Upload className="h-5 w-5" /> : <Film className="h-5 w-5" />}
                             </span>
-                            <h3 className="relative text-3xl font-semibold text-white">
+                            <h3 className="relative text-base font-semibold text-white">
                               {dragOver
                                 ? "Drop to load"
                                 : inputMode === "image"
@@ -695,7 +681,7 @@ export default function FaceRecognitionPage() {
                     <span className="grid h-9 w-9 place-items-center rounded-lg border border-blue-500/30 bg-blue-500/10 text-blue-400">
                       <ModeIcon className="h-4 w-4" />
                     </span>
-                    <h2 className="text-3xl font-semibold text-white">{viewportTitle}</h2>
+                    <h2 className="text-lg font-semibold text-white">{viewportTitle}</h2>
                   </div>
                   <div className="flex flex-wrap items-center gap-2.5">
                     <StatusPill status={status} />
@@ -805,7 +791,7 @@ export default function FaceRecognitionPage() {
                 <div className={`${glass} p-5`}>
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h2 className="text-4xl font-semibold text-white">Analysis results</h2>
+                      <h2 className="text-lg font-semibold text-white">Analysis results</h2>
                       <p className="mt-1 text-sm text-slate-400">
                         Detections with bounding boxes and recognition results.
                       </p>
@@ -896,7 +882,7 @@ export default function FaceRecognitionPage() {
                 <div className={`${glass} p-5`}>
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h2 className="text-4xl font-semibold text-white">Video analysis results</h2>
+                      <h2 className="text-lg font-semibold text-white">Video analysis results</h2>
                       <p className="mt-1 text-sm text-slate-400">
                         People recognized across the video, sampled every half second.
                       </p>
@@ -921,7 +907,7 @@ export default function FaceRecognitionPage() {
 
                   {video.result && (
                     <div className={`${innerCard} mb-5 p-4`}>
-                      <h3 className="mb-3 text-2xl font-semibold text-white">Best snapshot</h3>
+                      <h3 className="mb-3 text-base font-semibold text-white">Best snapshot</h3>
                       {snapshot ? (
                         <div className="flex flex-col gap-4 sm:flex-row">
                           <div className="relative h-[220px] w-full overflow-hidden rounded-xl border border-[#1e2a47] bg-[#0a1020] sm:w-[320px] sm:shrink-0">
@@ -951,7 +937,7 @@ export default function FaceRecognitionPage() {
                     </div>
                   )}
 
-                  <h3 className="mb-3 text-2xl font-semibold text-white">Recognized people</h3>
+                  <h3 className="mb-3 text-base font-semibold text-white">Recognized people</h3>
                   {people.length === 0 ? (
                     <div className="rounded-xl border border-dashed border-[#243252]">
                       <EmptyState

@@ -1,7 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
-import { confirmPayment, createOrder, Order, PayMethod } from "@/lib/setup/api";
-import { formatINR, ModelDef, ModelId } from "@/lib/setup/types";
+import type { ReactElement } from "react";
+import { confirmPayment, createOrder } from "@/lib/setup/payments";
+import type { Order, PayMethod } from "@/lib/setup/payments";
+import { formatINR, ModelDef, Plan } from "@/lib/setup/types";
 
 const TABS: [PayMethod, string][] = [
   ["upi", "UPI"], ["qr", "Scan QR code"], ["card", "Credit / Debit card"], ["netbanking", "Net banking"], ["paypal", "PayPal"],
@@ -27,7 +29,7 @@ function FakeQr({ seed }: { seed: string }) {
     }
     return null;
   };
-  const cells: JSX.Element[] = [];
+  const cells: ReactElement[] = [];
   for (let y = 0; y < N; y++)
     for (let x = 0; x < N; x++) {
       const f = finder(x, y);
@@ -43,8 +45,8 @@ function FakeQr({ seed }: { seed: string }) {
 }
 
 export default function CheckoutModal({
-  models, onClose, onPaid,
-}: { models: ModelDef[]; onClose: () => void; onPaid: (o: Order) => void }) {
+  models, plan = "monthly", onClose, onPaid,
+}: { models: ModelDef[]; plan?: Plan; onClose: () => void; onPaid: (o: Order) => void }) {
   const [order, setOrder] = useState<Order | null>(null);
   const [method, setMethod] = useState<PayMethod>("qr");
   const [status, setStatus] = useState<Status>("waiting");
@@ -56,7 +58,7 @@ export default function CheckoutModal({
   const busy = status === "processing";
 
   useEffect(() => {
-    createOrder(models.map((m) => m.id as ModelId)).then(setOrder);
+    createOrder(models.map((m) => m.id), plan).then(setOrder);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {

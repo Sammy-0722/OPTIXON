@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
 import { MODELS, ModelId, useEnabledModels } from "../lib/models";
 import { Camera, withLogin } from "../lib/cameras";
+import { CardGridSkeleton } from "./layout/PageSkeleton";
 import {
   DEFAULT_TRAFFIC,
   MODE_HELP,
@@ -20,7 +22,26 @@ import {
 import { CameraRecord, errorMessage, getCameras, syncCamerasWithResult } from "../lib/setup/api";
 import MultiLiveStream from "./MultiLiveStream";
 
-const API = process.env.NEXT_PUBLIC_API_URL;
+const getApiBase = () => {
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL.replace(/\/+$/, "");
+  }
+  if (typeof window !== "undefined") {
+    return `http://${window.location.hostname}:5015`;
+  }
+  return "http://localhost:5015";
+};
+
+function createId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
 
 // Traffic Management's id in MODELS (found by name, so the panel opens whatever the id is)
 const TRAFFIC_ID = findTrafficId(MODELS);
@@ -49,7 +70,7 @@ function fromBackend(r: CameraRecord): Camera {
   // the server only knows the module as "traffic"
   const modules = raw.map((m) => (String(m) === TRAFFIC_BACKEND_ID ? TRAFFIC_ID : String(m))) as ModelId[];
   return {
-    id: r.id ?? crypto.randomUUID(),
+    id: r.id ?? createId(),
     name: r.name,
     location: r.location,
     // when a login is stored separately the URL is shown without it
@@ -109,16 +130,14 @@ function CardVideo({
   paused: boolean;
   fallback: React.ReactNode;
 }) {
-  // A failure belongs to one version of the camera (its URL and last test). When the camera is
-  // edited or re-tested the key changes, so the failure no longer matches and the stream is retried
-  // without any effect or reset.
   const key = `${camera.url}|${camera.checkedAt ?? ""}`;
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const failed = failedKey === key;
 
   if (paused || failed) return <>{fallback}</>;
 
-  const src = `${API}/api/FaceRecognition/stream/mjpeg?url=${encodeURIComponent(withLogin(camera))}`;
+  const api = getApiBase();
+  const src = `${api}/api/FaceRecognition/stream/mjpeg?url=${encodeURIComponent(withLogin(camera))}`;
 
   return (
     // eslint-disable-next-line @next/next/no-img-element
@@ -133,11 +152,10 @@ function CardVideo({
 
 type Filter = "all" | "online" | "offline";
 
-// force = true when a person pressed a button (it tries again right away).
-// force = false for automatic checks (they respect the backend's pause).
 async function testStream(url: string, force = true): Promise<TestResult> {
   try {
-    const response = await fetch(`${API}/api/Cameras/test`, {
+    const api = getApiBase();
+    const response = await fetch(`${api}/api/Cameras/test`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ url, force }),
@@ -174,15 +192,16 @@ function CalibrationPicker({
   const [msg, setMsg] = useState("");
   const [uploading, setUploading] = useState(false);
 
-  const [folder, setFolder] = useState(""); // where uploads are saved on the server
+  const [folder, setFolder] = useState("");
   const [serverDown, setServerDown] = useState(false);
-  const [reloadKey, setReloadKey] = useState(0); // bump to scan the server's folders again (Rescan, upload)
-  const [scannedKey, setScannedKey] = useState(-1); // the reloadKey of the last finished scan
+  const [reloadKey, setReloadKey] = useState(0);
+  const [scannedKey, setScannedKey] = useState(-1);
   const scanning = scannedKey !== reloadKey;
 
   useEffect(() => {
     let alive = true;
-    fetch(`${API}/api/TrafficCalibration?kind=${kind}`)
+    const api = getApiBase();
+    fetch(`${api}/api/TrafficCalibration?kind=${kind}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((data: { folder: string; files: string[] }) => {
         if (!alive) return;
@@ -211,9 +230,10 @@ function CalibrationPicker({
     }
     setUploading(true);
     try {
+      const api = getApiBase();
       const body = new FormData();
       body.append("file", file);
-      const r = await fetch(`${API}/api/TrafficCalibration/${kind}`, { method: "POST", body });
+      const r = await fetch(`${api}/api/TrafficCalibration/${kind}`, { method: "POST", body });
       if (!r.ok) {
         setMsg((await r.text()) || "Upload failed.");
       } else {
@@ -228,7 +248,6 @@ function CalibrationPicker({
     input.value = "";
   };
 
-  // keep a saved value visible even if the server list does not contain it
   const options = value && !files.includes(value) ? [value, ...files] : files;
 
   return (
@@ -294,11 +313,11 @@ function TrafficPanel({
 }) {
   const set = <K extends keyof TrafficSettings>(key: K, v: TrafficSettings[K]) => onChange({ ...value, [key]: v });
 
-  // plate formats = the OCR profiles the server knows about
   const [profiles, setProfiles] = useState<string[]>([]);
   useEffect(() => {
     let alive = true;
-    fetch(`${API}/api/TrafficCalibration/plate-profiles`)
+    const api = getApiBase();
+    fetch(`${api}/api/TrafficCalibration/plate-profiles`)
       .then((r) => (r.ok ? r.json() : []))
       .then((list: string[]) => alive && setProfiles(list))
       .catch(() => {});
@@ -429,7 +448,6 @@ function CameraForm({
 }: {
   initial: Camera | null;
   enabled: ModelId[];
-  /** Resolves to an error message (the form stays open and shows it) or null when saved. */
   onSave: (camera: Camera, preview?: string) => Promise<string | null>;
   onClose: () => void;
 }) {
@@ -458,13 +476,11 @@ function CameraForm({
     setForm((f) => ({
       ...f,
       modules: on ? f.modules.filter((m) => m !== id) : [...f.modules, id],
-      // first time Traffic is ticked: start from the defaults
       traffic: id === TRAFFIC_ID && !on && !f.traffic ? { ...DEFAULT_TRAFFIC } : f.traffic,
     }));
   };
 
   const trafficOn = form.modules.includes(TRAFFIC_ID as ModelId);
-
   const validUrl = /^(rtsp|https?):\/\/\S+$/i.test(form.url.trim());
 
   const test = async () => {
@@ -498,13 +514,11 @@ function CameraForm({
 
     const camera: Camera = {
       ...form,
-      id: form.id || crypto.randomUUID(),
+      id: form.id || createId(),
       name: form.name.trim(),
       location: form.location.trim(),
       url: form.url.trim(),
-      // settings are only kept while the module is ticked
       traffic: trafficOn ? form.traffic ?? { ...DEFAULT_TRAFFIC } : undefined,
-      // If it was just tested, keep that result as the card status
       ...(result
         ? {
             status: result.ok ? "online" : "offline",
@@ -523,10 +537,8 @@ function CameraForm({
       setError(problem);
       setSaving(false);
     }
-    // on success the page closes this form
   };
 
-  // Drawn straight into <body>, so the page's header and sidebar can never sit on top of it
   if (typeof document === "undefined") return null;
 
   return createPortal(
@@ -652,7 +664,7 @@ function CameraForm({
           <button
             onClick={() => void save()}
             disabled={saving}
-            className="rounded-md bg-blue-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-60"
+            className="rounded-md bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-60"
           >
             {saving ? "Saving…" : initial ? "Update Camera" : "Add Camera"}
           </button>
@@ -695,7 +707,7 @@ function CameraLiveModal({
     if (closing.current) return;
     closing.current = true;
     setShown(false);
-    window.setTimeout(onClose, 200); // let the fade-out finish, then remove (this saves the snapshot)
+    window.setTimeout(onClose, 200);
   };
 
   useEffect(() => {
@@ -704,7 +716,6 @@ function CameraLiveModal({
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  // Drawn straight into <body>, so the page's header and sidebar can never sit on top of it
   if (typeof document === "undefined") return null;
 
   return createPortal(
@@ -718,13 +729,13 @@ function CameraLiveModal({
         role="dialog"
         aria-modal="true"
         aria-label={`Live view: ${camera.name}`}
-        className={`my-3 min-h-[94vh] w-[98vw] max-w-[1900px] rounded-xl border border-slate-700 bg-[#0b1425] p-8 shadow-2xl transition-all duration-200 ease-out ${
+        className={`my-3 min-h-[94vh] w-[98vw] max-w-[1900px] rounded-xl border border-slate-700 bg-[#0b1425] p-6 shadow-2xl transition-all duration-200 ease-out ${
           shown ? "translate-y-0 scale-100 opacity-100" : "translate-y-6 scale-95 opacity-0"
         }`}
       >
         <div className="mb-4 flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="truncate text-2xl font-bold">{camera.name}</h2>
+            <h2 className="truncate text-lg font-bold">{camera.name}</h2>
             <p className="mt-1.5 text-sm text-slate-400">
               📍 {camera.location} · running{" "}
               {runModules.map((id) => MODELS.find((m) => m.id === id)?.name).join(" + ") || "no module"}
@@ -769,11 +780,12 @@ function CameraLiveModal({
 // ---------------------------------------------------------------
 // Page
 // ---------------------------------------------------------------
-export default function CameraConfig() {
+export default function CameraConfig({ addCameraHref }: { addCameraHref?: string }) {
+  const router = useRouter();
   const { enabled } = useEnabledModels();
 
   const [cameras, setCameras] = useState<Camera[]>([]);
-  const camerasRef = useRef<Camera[]>([]); // always the latest list, readable inside async code
+  const camerasRef = useRef<Camera[]>([]);
   const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
   const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState<{ tone: "error" | "warn"; text: string } | null>(null);
@@ -782,16 +794,23 @@ export default function CameraConfig() {
 
   const [filter, setFilter] = useState<Filter>("all");
   const [editing, setEditing] = useState<Camera | "new" | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null); // the card showing its live view
+  const [openId, setOpenId] = useState<string | null>(null);
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const [testing, setTesting] = useState<string[]>([]);
+
+  const handleAddCamera = () => {
+    if (addCameraHref) {
+      router.push(addCameraHref);
+      return;
+    }
+    setEditing("new");
+  };
 
   const applyCameras = useCallback((list: Camera[]) => {
     camerasRef.current = list;
     setCameras(list);
   }, []);
 
-  // The backend is the only store: read it on open (and on Retry). Nothing is written back from here.
   const load = useCallback(async () => {
     try {
       const list = await loadFromBackend();
@@ -812,10 +831,6 @@ export default function CameraConfig() {
     void load();
   };
 
-  /**
-   * The only write path. Re-reads the backend, applies one change to that fresh list (so edits made on
-   * /settings/cameras are never overwritten), syncs, then reloads what the server really kept.
-   */
   const mutate = async (apply: (fresh: Camera[]) => Camera[]): Promise<MutationResult> => {
     if (savingRef.current) {
       return { error: "Another change is still being saved. Try again in a moment.", rejected: [], dropped: [], after: camerasRef.current };
@@ -831,7 +846,6 @@ export default function CameraConfig() {
       const dropped = next.filter((c) => !after.some((a) => a.id === c.id));
       return { error: null, rejected, dropped, after };
     } catch (e) {
-      // show what the server really has, so a failed change never lingers on screen
       try {
         applyCameras(reconcile(camerasRef.current, await loadFromBackend()));
       } catch {
@@ -867,7 +881,6 @@ export default function CameraConfig() {
     setTesting((t) => t.filter((id) => id !== camera.id));
   };
 
-  // One at a time: IP cameras only allow a few connections
   const testAll = async (force = true) => {
     for (const camera of camerasRef.current) await testOne(camera, force);
   };
@@ -876,11 +889,9 @@ export default function CameraConfig() {
 
   useEffect(() => {
     if (phase !== "ready" || autoTested.current || cameras.length === 0) return;
-    // flag is set inside the timeout so React Strict Mode's double-run
-    // (which clears the first timeout) doesn't cancel the test for good
     const t = setTimeout(() => {
       autoTested.current = true;
-      void testAll(false); // automatic check: respects the backend's pause
+      void testAll(false);
     }, 0);
     return () => clearTimeout(t);
   }, [phase, cameras]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -894,7 +905,7 @@ export default function CameraConfig() {
     if (r.dropped.some((c) => c.id === camera.id)) {
       return r.rejected.length ? r.rejected.join(" · ") : "The server did not accept this camera.";
     }
-    report({ ...r, dropped: [] }); // other cameras the server refused (if any)
+    report({ ...r, dropped: [] });
     if (preview) setPreviews((p) => ({ ...p, [camera.id]: preview }));
     setEditing(null);
     return null;
@@ -931,10 +942,10 @@ export default function CameraConfig() {
   );
 
   return (
-    <div className="min-h-screen bg-[#0b1425] p-4 text-white sm:p-6 lg:p-8">
+    <div className="min-h-screen bg-[#0b1425] p-4 text-white sm:p-6 lg:p-6">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold sm:text-4xl">Connected Video Streams</h1>
+          <h1 className="text-2xl font-bold sm:text-2xl">Connected Video Streams</h1>
           <p className="mt-2 text-base text-slate-400">
             Manage RTSP endpoints, IP cameras and the modules that run on each one.
           </p>
@@ -956,7 +967,7 @@ export default function CameraConfig() {
             </button>
           )}
           <button
-            onClick={() => setEditing("new")}
+            onClick={handleAddCamera}
             disabled={!ready || saving}
             className="rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold hover:bg-blue-500 disabled:opacity-50"
           >
@@ -984,9 +995,7 @@ export default function CameraConfig() {
       {saving && <p className="mb-4 text-xs text-slate-400">Saving to the server…</p>}
 
       {phase === "loading" ? (
-        <div className="rounded-xl border border-slate-800 bg-[#101b2e] p-12 text-center">
-          <p className="text-sm text-slate-400">Loading cameras…</p>
-        </div>
+        <CardGridSkeleton />
       ) : phase === "error" ? (
         <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-12 text-center">
           <p className="text-sm font-semibold text-red-300">Could not load the cameras</p>
@@ -1006,7 +1015,7 @@ export default function CameraConfig() {
               : "Press Test all to refresh the Online and Offline status."}
           </p>
           {cameras.length === 0 && (
-            <button onClick={() => setEditing("new")} className="mt-5 rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold hover:bg-blue-500">
+            <button onClick={handleAddCamera} className="mt-5 rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold hover:bg-blue-500">
               + Add Camera
             </button>
           )}
@@ -1118,7 +1127,7 @@ export default function CameraConfig() {
                     <button
                       onClick={() => testOne(c)}
                       disabled={busy}
-                      className="rounded-lg border border-slate-600 px-6 py-3 text-base font-medium text-slate-200 hover:border-slate-400 disabled:opacity-50"
+                      className="rounded-lg border border-slate-600 px-3.5 py-2 text-base font-medium text-slate-200 hover:border-slate-400 disabled:opacity-50"
                     >
                       ⟳ Test Connection
                     </button>

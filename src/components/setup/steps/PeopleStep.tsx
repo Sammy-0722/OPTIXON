@@ -2,20 +2,44 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useSetup } from "../SetupProvider";
+import { useModelAccess } from "@/components/setup/SetupGate";
 import { Badge, Banner, StepNav } from "../ui";
 import InfoPanel, { Code } from "../InfoPanel";
-import { canProceed, paidModels } from "@/lib/setup/progress";
-import { errorMessage, getPeople, registerPerson, removePerson, uploadPeopleBulk } from "@/lib/setup/api";
-import { buildSampleZip, SAMPLE_ZIP_NAME } from "@/lib/setup/zip";
+import { canProceed, hasFace } from "@/lib/setup/progress";
+import { errorMessage, registerPerson, removePerson, uploadPeopleBulk } from "@/lib/setup/api";
+import { buildSampleZip, SAMPLE_ZIP_NAME, SAMPLE_FOLDER_ZIP_NAME, type SampleKind } from "@/lib/setup/zip";
 import type { BulkRow } from "@/lib/setup/types";
 import {
   panelSm, cardTitle, labelCls, mutedCls, bodyCls, controlCls, fileCls,
   primaryBtn, ghostBtn, smallBtn,
 } from "../stepStyles";
 
-export default function PeopleStep() {
-  const { setup, people, peopleOk, setPeople, refresh, reload } = useSetup();
-  const faceOn = paidModels(setup).includes("face");
+type Mode = "wizard" | "settings";
+
+export default function PeopleStep({ mode = "wizard" }: { mode?: Mode }) {
+  return mode === "settings" ? <SettingsGate /> : <WizardGate />;
+}
+
+// Wizard: only SetupProvider exists, so "face is on" means paid and not switched off (same rule as the stepper).
+function WizardGate() {
+  const { setup } = useSetup();
+  return <PeopleBody mode="wizard" faceOn={hasFace(setup)} />;
+}
+
+// Settings: SetupGate exists, so "face is on" means purchased AND enabled.
+function SettingsGate() {
+  const { isActive } = useModelAccess();
+  return <PeopleBody mode="settings" faceOn={isActive("face")} />;
+}
+
+function PeopleBody({ mode, faceOn }: { mode: Mode; faceOn: boolean }) {
+  const { setup, people, refresh, loadError } = useSetup();
+  const isWizard = mode === "wizard";
+  const peopleOk = !loadError;
+  // Settings gets a little more breathing room than the wizard; wizard values are the originals.
+  const stackCls = isWizard ? "space-y-5" : "space-y-5";
+  const gridGap = isWizard ? "gap-5" : "gap-5";
+  const rowPy = isWizard ? "py-3" : "py-3";
   const [name, setName] = useState("");
   const [empId, setEmpId] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -30,8 +54,8 @@ export default function PeopleStep() {
   const ready = total;
   const pct = total ? Math.round((ready / total) * 100) : 0;
 
+  // refresh() refetches setup AND people.
   async function reloadPeople() {
-    setPeople(await getPeople());
     await refresh();
   }
 
@@ -49,38 +73,38 @@ export default function PeopleStep() {
       setName(""); setEmpId(""); setFiles([]);
       if (photoRef.current) photoRef.current.value = "";
     } catch (e) {
-      setError(errorMessage(e, "Could not register this person."));
+      setError(errorMessage(e) || "Could not register this person.");
     } finally {
       setBusy(false);
     }
   }
 
-  async function importZip(file: Blob, fileName?: string) {
+  async function importZip(file: File) {
     setBusy(true);
     setError("");
     setBulk(null);
     try {
-      setBulk(await uploadPeopleBulk(file, fileName));
+      setBulk(await uploadPeopleBulk(file));
       await reloadPeople();
     } catch (e) {
-      setError(errorMessage(e, "Could not upload that ZIP."));
+      setError(errorMessage(e) || "Could not upload that ZIP.");
     } finally {
       setBusy(false);
       if (zipRef.current) zipRef.current.value = "";
     }
   }
 
-  async function downloadSample() {
+  async function downloadSample(kind: SampleKind) {
     setError("");
     try {
-      const url = URL.createObjectURL(await buildSampleZip());
+      const url = URL.createObjectURL(await buildSampleZip(kind));
       const a = document.createElement("a");
       a.href = url;
-      a.download = SAMPLE_ZIP_NAME;
+      a.download = kind === "folders" ? SAMPLE_FOLDER_ZIP_NAME : SAMPLE_ZIP_NAME;
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {
-      setError(errorMessage(e, "Could not build the sample ZIP."));
+      setError(errorMessage(e) || "Could not build the sample ZIP.");
     }
   }
 
@@ -89,10 +113,9 @@ export default function PeopleStep() {
     setBusy(true);
     try {
       await removePerson(employeeId);
-      setPeople(people.filter((p) => p.employeeId !== employeeId));
-      await refresh();
+      await reloadPeople();
     } catch (e) {
-      setError(errorMessage(e, "Could not remove this person."));
+      setError(errorMessage(e) || "Could not remove this person.");
     } finally {
       setBusy(false);
     }
@@ -100,35 +123,42 @@ export default function PeopleStep() {
 
   if (!faceOn) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-3">
         <section className={panelSm}>
           <p className={bodyCls}>
             Face Recognition isn&apos;t active.{" "}
-            <Link className="text-[#6ea0ff] underline-offset-4 hover:underline" href="/setup/purchase">Purchase</Link>
+            <Link
+              className="text-[#6ea0ff] underline-offset-4 hover:underline"
+              href={isWizard ? "/setup/purchase" : "/purchases"}
+            >
+              {isWizard ? "Purchase" : "Go to Purchases"}
+            </Link>
           </p>
         </section>
-        <StepNav back="cameras" next="alerts" canContinue />
+        {isWizard && <StepNav back="purchase" next="cameras" canContinue />}
       </div>
     );
   }
 
-  const okCount = bulk?.filter((r) => r.tone !== "err").length ?? 0;
+  // The "unused photos" info row has status "skipped"; it is shown but not counted as a person.
+  const personRows = bulk?.filter((r) => r.status !== "skipped") ?? [];
+  const okCount = personRows.filter((r) => r.tone !== "err").length;
 
   return (
-    <div className="space-y-8">
+    <div className={stackCls}>
       {!peopleOk && (
         <Banner tone="err">
           Could not load the registered people.{" "}
-          <button type="button" className="underline underline-offset-4" onClick={reload}>Try again</button>
+          <button type="button" className="underline underline-offset-4" onClick={() => void refresh()}>Try again</button>
         </Banner>
       )}
 
-      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <div className="space-y-8">
+      <div className={`grid items-start ${gridGap} lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]`}>
+        <div className={stackCls}>
           <section className={panelSm}>
             <h2 className={cardTitle}>Add a person</h2>
-            <div className="space-y-7">
-              <div className="grid gap-6 sm:grid-cols-2">
+            <div className="space-y-3">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label htmlFor="p-name" className={labelCls}>Name</label>
                   <input id="p-name" className={controlCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Aarav Sharma" />
@@ -154,7 +184,7 @@ export default function PeopleStep() {
 
               {error && <Banner tone="err">{error}</Banner>}
 
-              <div className="flex justify-end border-t border-[#1e2a45] pt-6">
+              <div className="flex justify-end border-t border-[#1e2a45] pt-4">
                 <button type="button" className={primaryBtn} onClick={addOne} disabled={busy || !peopleOk}>
                   {busy ? "Working…" : "Add person"}
                 </button>
@@ -171,40 +201,43 @@ export default function PeopleStep() {
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) void importZip(f, f.name);
+                if (f) void importZip(f);
               }}
             />
             <div className="flex flex-wrap items-center gap-3">
               <button type="button" className={ghostBtn} disabled={busy || !peopleOk} onClick={() => zipRef.current?.click()}>
                 Choose ZIP
               </button>
-              <button type="button" className={ghostBtn} disabled={busy} onClick={downloadSample}>
-                Download sample ZIP
+              <button type="button" className={ghostBtn} disabled={busy} onClick={() => downloadSample("sheet")}>
+                Sample ZIP (spreadsheet)
+              </button>
+              <button type="button" className={ghostBtn} disabled={busy} onClick={() => downloadSample("folders")}>
+                Sample ZIP (folders)
               </button>
             </div>
 
             {bulk && (
-              <div className="mt-6">
+              <div className="mt-4">
                 <Banner tone={okCount > 0 ? "ok" : "err"}>
-                  Processed {bulk.length} {bulk.length === 1 ? "person" : "people"}: {okCount} registered
-                  {bulk.length - okCount > 0 && `, ${bulk.length - okCount} failed`}.
+                  Processed {personRows.length} {personRows.length === 1 ? "person" : "people"}: {okCount} registered
+                  {personRows.length - okCount > 0 && `, ${personRows.length - okCount} failed`}.
                 </Banner>
                 {bulk.length > 0 && (
                   <ul className="mt-4 divide-y divide-[#1e2a45] rounded-xl border border-[#1e2a45] bg-[#0a1020]">
                     {bulk.map((r, i) => (
-                      <li key={`${r.employeeId}-${i}`} className="px-5 py-4">
+                      <li key={`${r.employeeId}-${i}`} className="px-4 py-4">
                         <div className="flex items-center justify-between gap-3">
-                          <span className="min-w-0 truncate text-lg text-white">
+                          <span className="min-w-0 truncate text-sm text-white">
                             {r.employeeId && <span className="font-mono text-slate-400">{r.employeeId} </span>}
                             {r.name || "Unnamed"}
                           </span>
                           <Badge tone={r.tone}>{r.status}</Badge>
                         </div>
                         {r.message && (
-                          <p className={`mt-2 text-base ${r.tone === "err" ? "text-red-300" : "text-slate-400"}`}>{r.message}</p>
+                          <p className={`mt-2 text-xs ${r.tone === "err" ? "text-red-300" : "text-slate-400"}`}>{r.message}</p>
                         )}
                         {r.warnings.length > 0 && (
-                          <ul className="mt-2 list-disc space-y-1 pl-6 text-base text-amber-300">
+                          <ul className="mt-2 list-disc space-y-1 pl-6 text-xs text-amber-300">
                             {r.warnings.map((w, j) => <li key={j}>{w}</li>)}
                           </ul>
                         )}
@@ -220,9 +253,10 @@ export default function PeopleStep() {
             title="Registering people"
             items={[
               <><strong className="font-medium text-white">One person:</strong> enter a name and a unique Employee ID, then upload up to 5 clear photos, each showing only that person&apos;s face.</>,
-              <><strong className="font-medium text-white">Bulk upload:</strong> a <Code>.zip</Code> with one folder per person, named <Code>&lt;EmployeeId&gt;_&lt;Full Name&gt;</Code>, for example <Code>EMP001_Aarav Sharma/</Code>.</>,
-              <>Put the photos inside each folder, such as <Code>photo1.jpg</Code>, <Code>photo2.jpg</Code>. The sample ZIP shows the layout; replace its placeholder photos with real ones.</>,
-              <>After the upload, every person is listed with a status and any warnings, so you can fix and re-upload only the rows that need attention.</>,
+              <><strong className="font-medium text-white">Bulk, spreadsheet + photos:</strong> a <Code>.zip</Code> with <Code>people.csv</Code> or <Code>people.xlsx</Code> and the photos. Columns: <Code>employeeId</Code>, <Code>name</Code>, <Code>photos</Code>.</>,
+              <>In <Code>photos</Code>, list file names or paths separated by <Code>;</Code>, for example <Code>photos/a.jpg;photos/b.jpg</Code>, or give a folder name. Leave it empty to use every photo named after the ID, such as <Code>EMP003_1.jpg</Code>. Photos can have any name.</>,
+              <><strong className="font-medium text-white">Bulk, folders:</strong> no spreadsheet needed. Use one folder per person, named <Code>&lt;EmployeeId&gt;_&lt;Full Name&gt;</Code>, for example <Code>EMP001_Aarav Sharma/</Code>, with the photos inside.</>,
+              <>Up to 5 photos per person, one face each. After the upload, every person is listed with a status and any warnings (missing or repeated IDs, photos not found, unused photos), so you can fix and re-upload only the rows that need attention.</>,
             ]}
           />
         </div>
@@ -230,36 +264,36 @@ export default function PeopleStep() {
         <section className={panelSm}>
           <h2 className={cardTitle}>People ({total})</h2>
 
-          <div className="mb-3 flex items-center justify-between text-lg text-slate-400">
+          <div className="mb-3 flex items-center justify-between text-sm text-slate-400">
             <span>
               <strong className="text-white">{ready}</strong> of <strong className="text-white">{total}</strong> registered
             </span>
             <span className="font-semibold text-blue-400">{pct}%</span>
           </div>
-          <div className="mb-7 h-2.5 overflow-hidden rounded-full bg-[#1e2a45]">
+          <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-[#1e2a45]">
             <div className="h-full rounded-full bg-[#2563eb] transition-[width] duration-500 ease-out" style={{ width: `${pct}%` }} />
           </div>
 
           {total === 0 ? (
-            <p className={`${mutedCls} py-6 text-center`}>No people yet.</p>
+            <p className={`${mutedCls} py-3 text-center`}>No people yet.</p>
           ) : (
-            <div className="max-h-[720px] overflow-auto rounded-xl border border-[#1e2a45] bg-[#0a1020]">
-              <table className="w-full min-w-[560px] text-left text-lg">
-                <thead className="sticky top-0 bg-[#0d1528] text-base uppercase tracking-wider text-slate-500">
+            <div className="max-h-[560px] overflow-auto rounded-xl border border-[#1e2a45] bg-[#0a1020]">
+              <table className="w-full min-w-[560px] text-left text-sm">
+                <thead className="sticky top-0 bg-[#0d1528] text-xs uppercase tracking-wider text-slate-500">
                   <tr>
-                    <th className="px-5 py-4 font-medium">Name</th>
+                    <th className="px-4 py-4 font-medium">Name</th>
                     <th className="px-3 py-4 font-medium">ID</th>
                     <th className="px-3 py-4 font-medium">Photos</th>
-                    <th className="px-5 py-4" />
+                    <th className="px-4 py-4" />
                   </tr>
                 </thead>
                 <tbody>
                   {people.map((p) => (
                     <tr key={p.employeeId} className="border-t border-[#1e2a45] transition-colors hover:bg-white/[0.02]">
-                      <td className="px-5 py-5 text-xl font-semibold text-white">{p.name}</td>
-                      <td className="px-3 py-5 font-mono text-lg text-slate-300">{p.employeeId || "—"}</td>
-                      <td className="px-3 py-5 text-slate-300">{p.photoCount ?? "—"}</td>
-                      <td className="px-5 py-5 text-right">
+                      <td className={`px-4 ${rowPy} text-sm font-semibold text-white`}>{p.name}</td>
+                      <td className={`px-3 ${rowPy} font-mono text-sm text-slate-300`}>{p.employeeId || "—"}</td>
+                      <td className={`px-3 ${rowPy} text-slate-300`}>{p.photoCount ?? "—"}</td>
+                      <td className={`px-4 ${rowPy} text-right`}>
                         <button type="button" className={smallBtn} disabled={busy} onClick={() => remove(p.employeeId)}>Remove</button>
                       </td>
                     </tr>
@@ -271,7 +305,9 @@ export default function PeopleStep() {
         </section>
       </div>
 
-      <StepNav back="cameras" next="alerts" canContinue={canProceed(setup, "people")} hint="Add at least one person to continue." />
+      {isWizard && (
+        <StepNav back="purchase" next="cameras" canContinue={canProceed(setup, "people")} hint="Add at least one person to continue." />
+      )}
     </div>
   );
 }

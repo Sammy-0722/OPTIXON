@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import type { OverlayBox, OverlayFrame } from "../components/DetectionOverlay";
 import { recognizeStream } from "./faceApi";
 import type { Detection, VideoFrame } from "./faceApi";
@@ -103,25 +103,42 @@ export const MODELS: ModelDefinition[] = [
 // Which models are switched on. Kept in the browser for now; the Models page
 // will call setEnabled, and later this can come from a per-customer setting.
 const STORAGE_KEY = "optixon.enabledModels";
+const ALL_IDS: ModelId[] = MODELS.map((m) => m.id);
+
+const subscribeStored = () => () => {};
+
+function readStored(): string | null {
+  try {
+    return localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+// There is no localStorage during server rendering
+const readServerStored = (): string | null => null;
+
+function parseStored(raw: string | null): ModelId[] {
+  if (!raw) return ALL_IDS;
+  try {
+    const ids = (JSON.parse(raw) as string[]).filter((id): id is ModelId =>
+      MODELS.some((m) => m.id === id)
+    );
+    return ids.length > 0 ? ids : ALL_IDS;
+  } catch {
+    return ALL_IDS; // ignore a broken saved value
+  }
+}
 
 export function useEnabledModels() {
-  const [enabled, setEnabledState] = useState<ModelId[]>(MODELS.map((m) => m.id));
-
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
-      const ids = (JSON.parse(raw) as string[]).filter((id): id is ModelId =>
-        MODELS.some((m) => m.id === id)
-      );
-      if (ids.length > 0) setEnabledState(ids);
-    } catch {
-      // ignore a broken saved value
-    }
-  }, []);
+  const raw = useSyncExternalStore(subscribeStored, readStored, readServerStored);
+  // The choice made in this session. It wins over storage, so it works even when storage is blocked.
+  const [chosen, setChosen] = useState<ModelId[] | null>(null);
+  const stored = useMemo(() => parseStored(raw), [raw]);
+  const enabled = chosen ?? stored;
 
   const setEnabled = (ids: ModelId[]) => {
-    setEnabledState(ids);
+    setChosen(ids);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(ids));
     } catch {

@@ -1,34 +1,30 @@
-export const panel =
-  "w-full rounded-2xl border border-[#1e2a45] bg-[#0d1528] p-8 shadow-lg shadow-black/30 lg:p-10";
-export const panelSm =
-  "w-full rounded-2xl border border-[#1e2a45] bg-[#0d1528] p-6 shadow-lg shadow-black/30 lg:p-8";
+// Compact sizing for the setup wizard (src/components/setup/stepStyles.ts)
+const card = "w-full rounded-xl border border-[#1e2a45] bg-[#0d1528] shadow-lg shadow-black/30";
+export const panel = `${card} p-5`;
+export const panelSm = `${card} p-4`;
+export const cardTitle = "mb-3 text-base font-semibold text-white";
 
-export const cardTitle = "mb-7 text-3xl font-semibold tracking-tight text-white";
-export const labelCls = "mb-3 block text-[20px] font-semibold text-slate-100";
-export const mutedCls = "text-lg text-slate-500";
-export const bodyCls = "text-lg leading-relaxed text-slate-300";
+export const labelCls = "mb-1.5 block text-xs font-medium text-slate-300";
+export const mutedCls = "text-xs text-slate-500";
+export const bodyCls = "text-sm text-slate-300";
 
-export const controlCls =
-  "h-14 w-full rounded-xl border border-[#1e2a45] bg-[#0a1020] px-5 text-lg text-white placeholder:text-slate-600 transition-colors duration-200 hover:border-[#2a3a5e] focus:border-[#2563eb] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/25";
-
-export const fileCls =
-  "block w-full cursor-pointer rounded-xl border border-dashed border-[#2a3a5e] bg-[#0a1020] p-3.5 text-lg text-slate-400 transition-colors duration-200 hover:border-[#2563eb] file:mr-4 file:cursor-pointer file:rounded-lg file:border-0 file:bg-[#1e2a45] file:px-5 file:py-2.5 file:text-lg file:font-medium file:text-white";
+const control =
+  "w-full rounded-lg border border-[#1e2a45] bg-[#0a1020] text-sm text-white placeholder:text-slate-500 outline-none focus:border-[#2563eb] disabled:opacity-60";
+export const controlCls = `${control} h-9 px-3`;
+export const fileCls = `${control} px-3 py-1.5 file:mr-3 file:rounded-md file:border-0 file:bg-[#2563eb]/15 file:px-3 file:py-1 file:text-xs file:text-blue-300`;
 
 export const checkRow =
-  "flex cursor-pointer items-center gap-4 rounded-xl border border-[#1e2a45] bg-[#0a1020] px-5 py-4 text-lg text-slate-200 transition-colors duration-200 hover:border-[#2a3a5e]";
-export const checkBox = "h-6 w-6 shrink-0 accent-[#2563eb]";
+  "flex cursor-pointer items-center gap-2.5 rounded-lg border border-[#1e2a45] bg-[#0a1020] px-3 py-2 text-sm text-slate-200";
+export const checkBox = "h-4 w-4 shrink-0 accent-[#2563eb]";
 
-export const primaryBtn =
-  "h-16 rounded-xl bg-[#2563eb] px-9 text-lg font-semibold text-white transition-all duration-200 hover:bg-blue-500 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50";
-export const ghostBtn =
-  "h-rounded-xl border border-[#1e2a45] px-7 text-lg font-medium text-slate-300 transition-colors duration-200 hover:border-[#2a3a5e] hover:text-white disabled:cursor-not-allowed disabled:opacity-50";
-export const smallBtn =
-  "h-12 rounded-lg border border-[#1e2a45] px-4 text-base font-medium text-slate-300 transition-colors duration-200 hover:border-[#2a3a5e] hover:text-white disabled:cursor-not-allowed disabled:opacity-50";
+const btn =
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50";
+export const primaryBtn = `${btn} h-9 bg-[#2563eb] px-4 text-sm text-white hover:bg-blue-500`;
+export const ghostBtn = `${btn} h-9 border border-[#1e2a45] px-3.5 text-sm text-slate-200 hover:border-slate-500`;
+export const smallBtn = `${btn} border border-[#1e2a45] px-3 py-1.5 text-xs text-slate-200 hover:border-slate-500`;
 
-export const footerBar = "flex justify-end gap-3 border-t border-[#1e2a45] pt-6";
-export const chip =
-  "rounded-full bg-[#2563eb]/15 px-3.5 py-1 text-base font-medium text-blue-300 ring-1 ring-[#2563eb]/30";
-export const badgeOk =
-  "rounded-md bg-emerald-500/15 px-3.5 py-1.5 text-base font-medium text-emerald-400 ring-1 ring-emerald-500/30";
-export const badgeWarn =
-  "rounded-md bg-amber-500/10 px-3.5 py-1.5 text-xl font-medium text-amber-400 ring-1 ring-amber-500/30";
+export const chip = "rounded-md border border-[#1e2a45] bg-[#0a1020] px-2 py-0.5 text-xs text-slate-300";
+const badge = "rounded-full border px-2.5 py-0.5 text-xs font-medium";
+export const badgeOk = `${badge} border-emerald-500/30 bg-emerald-500/10 text-emerald-400`;
+export const badgeWarn = `${badge} border-amber-500/30 bg-amber-500/10 text-amber-400`;
+export const footerBar = "flex justify-end border-t border-[#1e2a45] pt-4";

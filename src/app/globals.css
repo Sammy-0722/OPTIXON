@@ -2,7 +2,45 @@
 
 @layer base {
   html {
-    font-size: 106.25%; /* 17px at the browser default; use 112.5% for 18px */
-    line-height: 1.6;
+    font-size: 90%;
+    line-height: 1.5;
   }
+}
+
+/* Gentle settle with a subtle dark-safe opacity blend so it never washes out or snaps */
+@keyframes page-fade {
+  from { opacity: 0.78; }
+  to   { opacity: 1; }
+}
+
+@keyframes page-rise {
+  from { transform: translateY(4px); }
+  to   { transform: none; }
+}
+
+.page-enter {
+  animation:
+    page-fade 750ms ease-out backwards,
+    page-rise 1050ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* Skeleton stays hidden for the first 150ms, then appears instantly (no fade).
+   Fast navigations finish before then, so the skeleton never shows. */
+@keyframes skeleton-show {
+  from { visibility: hidden; }
+  to   { visibility: visible; }
+}
+
+.skeleton-delay {
+  animation: skeleton-show 1ms linear 150ms backwards;
+}
+
+/* Keep the browser's own surfaces dark so nothing light shows between pages */
+html {
+  background-color: #0a1020;
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter { animation: none; }
 }

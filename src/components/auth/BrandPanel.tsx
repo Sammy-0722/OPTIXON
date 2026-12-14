@@ -15,7 +15,7 @@ export default function BrandPanel() {
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(148,163,184,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(148,163,184,0.04)_1px,transparent_1px)] bg-[size:48px_48px] [mask-image:radial-gradient(70%_70%_at_50%_50%,black,transparent)]" />
 
       <div className="relative mx-auto w-full max-w-md">
-        <h2 className="text-2xl font-bold leading-tight text-white sm:text-3xl">Know what your cameras see, without watching them.</h2>
+        <h2 className="text-lg font-bold leading-tight text-white sm:text-lg">Know what your cameras see, without watching them.</h2>
         <div className="mt-10">
           <ProductPreview compact />
         </div>
