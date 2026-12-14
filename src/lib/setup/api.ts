@@ -238,6 +238,20 @@ export async function syncCameras(cameras: CameraRecord[]) {
 }
 
 // ---------- People ----------
+/** Keeps every field the server sent and normalises the ones the UI relies on. */
+function toPerson(x: unknown) {
+  const o = obj(x);
+  const count =
+    o.photoCount ?? o.imageCount ?? o.embeddingCount ?? o.embeddingsCount ?? o.facesCount ??
+    (Array.isArray(o.images) ? o.images.length : 0);
+  return {
+    ...o,
+    employeeId: str(o.employeeId ?? o.id),
+    name: str(o.name ?? o.fullName),
+    photoCount: Number(count) || 0,
+  };
+}
+
 /** GET /api/FaceRecognition/people. Alias of listPeople. */
 export async function getPeople(): Promise<Person[]> {
   return listPeople();
@@ -246,15 +260,7 @@ export async function getPeople(): Promise<Person[]> {
 export async function listPeople(): Promise<Person[]> {
   const raw = await request<unknown>("/api/FaceRecognition/people");
   const list = Array.isArray(raw) ? raw : Array.isArray(obj(raw).people) ? obj(raw).people : Array.isArray(obj(raw).items) ? obj(raw).items : [];
-  return list.map((x: unknown) => {
-    const o = obj(x);
-    const count = o.photoCount ?? o.imageCount ?? (Array.isArray(o.images) ? o.images.length : undefined);
-    return {
-      employeeId: str(o.employeeId ?? o.id),
-      name: str(o.name ?? o.fullName),
-      photoCount: count == null ? undefined : Number(count),
-    };
-  });
+  return list.map(toPerson);
 }
 
 export async function removePerson(employeeId: string) {
@@ -299,13 +305,13 @@ export async function startNewSetup() {
   return maybeSetup(await request("/api/setup/new", { method: "POST" }, { redirectOn401: false }));
 }
 
-/** GET /api/FaceRecognition/people with the raw records, sent through `request` so it carries the token. */
+/** GET /api/FaceRecognition/people for SetupProvider: every server field plus the normalised ones. */
 export async function getPeopleRaw(): Promise<any[]> { // eslint-disable-line @typescript-eslint/no-explicit-any
   const raw = await request<unknown>("/api/FaceRecognition/people");
-  if (Array.isArray(raw)) return raw;
+  if (Array.isArray(raw)) return raw.map(toPerson);
   const o = obj(raw);
-  if (Array.isArray(o.people)) return o.people;
-  if (Array.isArray(o.items)) return o.items;
+  if (Array.isArray(o.people)) return o.people.map(toPerson);
+  if (Array.isArray(o.items)) return o.items.map(toPerson);
   throw new Error("The people response is not a list.");
 }
 

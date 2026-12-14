@@ -5,6 +5,7 @@ import { recognizeStream, Detection, RecognizeResponse } from "../lib/faceApi";
 
 type Snapshot = {
   key: string;
+  
   name: string;
   employeeId?: string | null;
   similarity: number | null;

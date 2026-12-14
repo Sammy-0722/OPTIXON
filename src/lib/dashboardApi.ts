@@ -1,25 +1,14 @@
 import type { DashboardSummary } from "./faceApi";
-import { sightingImageUrl } from "./faceApi";
-
-// Derive the API address from faceApi.ts itself, so it always matches the
-// address that already works for the face endpoints (no guessing a port).
-// If faceApi uses a relative URL / proxy, this falls back to "" (same origin).
-function resolveApiBase(): string {
-  try {
-    return new URL(sightingImageUrl(0)).origin;
-  } catch {
-    return "";
-  }
-}
+import { apiBase, apiFetch } from "./faceApi";
 
 // Image address for a phone snapshot, built from the same base as the API calls
 export function phoneSnapshotUrl(fileName: string): string {
-  return `${resolveApiBase()}/api/dashboard/phone-snapshots/${encodeURIComponent(fileName)}`;
+  return `${apiBase()}/api/dashboard/phone-snapshots/${encodeURIComponent(fileName)}`;
 }
 
 // Latest annotated traffic frame. The version number stops the browser caching it.
 export function trafficSnapshotUrl(version: number): string {
-  return `${resolveApiBase()}/api/dashboard/traffic-snapshot?v=${version}`;
+  return `${apiBase()}/api/dashboard/traffic-snapshot?v=${version}`;
 }
 
 export type PhoneHourly = { hour: string; count: number };
@@ -99,11 +88,12 @@ export type DashboardOverview = {
 export type { DashboardSummary };
 
 export async function getDashboardOverview(): Promise<DashboardOverview> {
-  const url = `${resolveApiBase()}/api/dashboard/overview`;
+  const path = "/api/dashboard/overview";
+  const url = `${apiBase()}${path}`;
 
   let res: Response;
   try {
-    res = await fetch(url, { cache: "no-store" });
+    res = await apiFetch(path, { cache: "no-store" });
   } catch {
     throw new Error(`Could not reach ${url}`);
   }

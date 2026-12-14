@@ -46,6 +46,8 @@ function PeopleBody({ mode, faceOn }: { mode: Mode; faceOn: boolean }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [bulk, setBulk] = useState<BulkRow[] | null>(null);
+  const [bulkError, setBulkError] = useState("");
+  const [uploading, setUploading] = useState(false);
   const photoRef = useRef<HTMLInputElement>(null);
   const zipRef = useRef<HTMLInputElement>(null);
 
@@ -81,14 +83,23 @@ function PeopleBody({ mode, faceOn }: { mode: Mode; faceOn: boolean }) {
 
   async function importZip(file: File) {
     setBusy(true);
+    setUploading(true);
     setError("");
+    setBulkError("");
     setBulk(null);
     try {
       setBulk(await uploadPeopleBulk(file));
-      await reloadPeople();
     } catch (e) {
-      setError(errorMessage(e) || "Could not upload that ZIP.");
+      setBulkError(errorMessage(e) || "Could not upload that ZIP.");
     } finally {
+      // Resync even if the upload threw: the server may have saved some people before failing.
+      try {
+        await reloadPeople();
+      } catch (e) {
+        // Keep the upload error if there is one; it is the more useful message.
+        setBulkError((prev) => prev || errorMessage(e) || "Could not refresh the people list. Reload the page.");
+      }
+      setUploading(false);
       setBusy(false);
       if (zipRef.current) zipRef.current.value = "";
     }
@@ -206,7 +217,7 @@ function PeopleBody({ mode, faceOn }: { mode: Mode; faceOn: boolean }) {
             />
             <div className="flex flex-wrap items-center gap-3">
               <button type="button" className={ghostBtn} disabled={busy || !peopleOk} onClick={() => zipRef.current?.click()}>
-                Choose ZIP
+                {uploading ? "Uploading…" : "Choose ZIP"}
               </button>
               <button type="button" className={ghostBtn} disabled={busy} onClick={() => downloadSample("sheet")}>
                 Sample ZIP (spreadsheet)
@@ -215,38 +226,6 @@ function PeopleBody({ mode, faceOn }: { mode: Mode; faceOn: boolean }) {
                 Sample ZIP (folders)
               </button>
             </div>
-
-            {bulk && (
-              <div className="mt-4">
-                <Banner tone={okCount > 0 ? "ok" : "err"}>
-                  Processed {personRows.length} {personRows.length === 1 ? "person" : "people"}: {okCount} registered
-                  {personRows.length - okCount > 0 && `, ${personRows.length - okCount} failed`}.
-                </Banner>
-                {bulk.length > 0 && (
-                  <ul className="mt-4 divide-y divide-[#1e2a45] rounded-xl border border-[#1e2a45] bg-[#0a1020]">
-                    {bulk.map((r, i) => (
-                      <li key={`${r.employeeId}-${i}`} className="px-4 py-4">
-                        <div className="flex items-center justify-between gap-3">
-                          <span className="min-w-0 truncate text-sm text-white">
-                            {r.employeeId && <span className="font-mono text-slate-400">{r.employeeId} </span>}
-                            {r.name || "Unnamed"}
-                          </span>
-                          <Badge tone={r.tone}>{r.status}</Badge>
-                        </div>
-                        {r.message && (
-                          <p className={`mt-2 text-xs ${r.tone === "err" ? "text-red-300" : "text-slate-400"}`}>{r.message}</p>
-                        )}
-                        {r.warnings.length > 0 && (
-                          <ul className="mt-2 list-disc space-y-1 pl-6 text-xs text-amber-300">
-                            {r.warnings.map((w, j) => <li key={j}>{w}</li>)}
-                          </ul>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            )}
           </section>
 
           <InfoPanel
@@ -263,6 +242,44 @@ function PeopleBody({ mode, faceOn }: { mode: Mode; faceOn: boolean }) {
 
         <section className={panelSm}>
           <h2 className={cardTitle}>People ({total})</h2>
+
+          {bulkError && (
+            <div className="mb-4">
+              <Banner tone="err">{bulkError}</Banner>
+            </div>
+          )}
+
+          {bulk && (
+            <div className="mb-4">
+              <Banner tone={okCount > 0 ? "ok" : "err"}>
+                Processed {personRows.length} {personRows.length === 1 ? "person" : "people"}: {okCount} registered
+                {personRows.length - okCount > 0 && `, ${personRows.length - okCount} failed`}.
+              </Banner>
+              {bulk.length > 0 && (
+                <ul className="mt-4 max-h-64 overflow-auto divide-y divide-[#1e2a45] rounded-xl border border-[#1e2a45] bg-[#0a1020]">
+                  {bulk.map((r, i) => (
+                    <li key={`${r.employeeId}-${i}`} className="px-4 py-4">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="min-w-0 truncate text-sm text-white">
+                          {r.employeeId && <span className="font-mono text-slate-400">{r.employeeId} </span>}
+                          {r.name || "Unnamed"}
+                        </span>
+                        <Badge tone={r.tone}>{r.status}</Badge>
+                      </div>
+                      {r.message && (
+                        <p className={`mt-2 text-xs ${r.tone === "err" ? "text-red-300" : "text-slate-400"}`}>{r.message}</p>
+                      )}
+                      {r.warnings.length > 0 && (
+                        <ul className="mt-2 list-disc space-y-1 pl-6 text-xs text-amber-300">
+                          {r.warnings.map((w, j) => <li key={j}>{w}</li>)}
+                        </ul>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
 
           <div className="mb-3 flex items-center justify-between text-sm text-slate-400">
             <span>
@@ -292,7 +309,7 @@ function PeopleBody({ mode, faceOn }: { mode: Mode; faceOn: boolean }) {
                     <tr key={p.employeeId} className="border-t border-[#1e2a45] transition-colors hover:bg-white/[0.02]">
                       <td className={`px-4 ${rowPy} text-sm font-semibold text-white`}>{p.name}</td>
                       <td className={`px-3 ${rowPy} font-mono text-sm text-slate-300`}>{p.employeeId || "—"}</td>
-                      <td className={`px-3 ${rowPy} text-slate-300`}>{p.photoCount ?? "—"}</td>
+                      <td className={`px-3 ${rowPy} text-slate-300`}>{p.photoCount ?? p.embeddingCount ?? 0}</td>
                       <td className={`px-4 ${rowPy} text-right`}>
                         <button type="button" className={smallBtn} disabled={busy} onClick={() => remove(p.employeeId)}>Remove</button>
                       </td>

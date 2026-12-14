@@ -1,4 +1,3 @@
-
 export type VideoSnapshot = {
   timestamp: number;
   confidence: number;
@@ -7,14 +6,10 @@ export type VideoSnapshot = {
   imageBase64: string;
 };
 
-
-
-
-
 export type Detection = {
   name: string;
   recognized: boolean;
-    employeeId?: string | null; 
+  employeeId?: string | null;
   similarity: number | null;
   detectionConfidence: number;
   x: number;
@@ -52,12 +47,6 @@ export type VideoFrame = {
   }[];
 };
 
-// export type VideoSnapshot = {
-//   timestamp: number;
-//   confidence: number;
-//   imageBase64: string;
-// };
-
 export type VideoResponse = {
   message: string;
   totalRecognizedPeople: number;
@@ -65,6 +54,45 @@ export type VideoResponse = {
   frames: VideoFrame[];
   snapshot: VideoSnapshot | null;
 };
+
+// Same rule as lib/setup/api.ts.
+export function apiBase(): string {
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL.replace(/\/+$/, "");
+  }
+  if (typeof window !== "undefined") {
+    return `${window.location.protocol}//${window.location.hostname}:5015`;
+  }
+  return "http://localhost:5015";
+}
+
+const WITH_CREDENTIALS = process.env.NEXT_PUBLIC_API_CREDENTIALS === "true";
+
+function authToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return (
+      window.localStorage.getItem("optixon_auth_token") ??
+      window.localStorage.getItem("token") ??
+      window.localStorage.getItem("accessToken")
+    );
+  } catch {
+    return null;
+  }
+}
+
+// fetch() against the API, with the token that tells the backend which company this is.
+export function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  const token = authToken();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+
+  return fetch(`${apiBase()}${path}`, {
+    ...init,
+    headers,
+    credentials: WITH_CREDENTIALS ? "include" : "omit",
+  });
+}
 
 // Turns an error response into readable text. The backend sends either a
 // plain string or { message, error }.
@@ -87,8 +115,8 @@ async function postFile<T>(
   const formData = new FormData();
   formData.append(field, file);
 
-  const response = await fetch(
-    `${process.env.NEXT_PUBLIC_API_URL}/api/FaceRecognition/${path}`,
+  const response = await apiFetch(
+    `/api/FaceRecognition/${path}`,
     { method: "POST", body: formData } // no Content-Type header
   );
 
@@ -102,8 +130,6 @@ export const recognizeImage = (file: File) =>
 
 export const recognizeVideo = (file: File) =>
   postFile<VideoResponse>("recognize-video", "video", file);
-
-
 
 // Field names match RegisterFaceRequest: Name and Images (repeated per file).
 export type RegisterResponse = {
@@ -120,8 +146,6 @@ export type Person = {
   embeddingCount: number;
 };
 
-const BASE = process.env.NEXT_PUBLIC_API_URL;
-
 // Field names match RegisterFaceRequest: EmployeeId, Name, Images (repeated per file).
 export async function registerPerson(
   employeeId: string,
@@ -133,7 +157,7 @@ export async function registerPerson(
   formData.append("Name", name);
   files.forEach((file) => formData.append("Images", file));
 
-  const response = await fetch(`${BASE}/api/FaceRecognition/register`, {
+  const response = await apiFetch("/api/FaceRecognition/register", {
     method: "POST",
     body: formData,
   });
@@ -143,7 +167,7 @@ export async function registerPerson(
 }
 
 export async function getPeople(): Promise<Person[]> {
-  const response = await fetch(`${BASE}/api/FaceRecognition/people`);
+  const response = await apiFetch("/api/FaceRecognition/people");
   if (!response.ok) throw new Error(await readError(response));
   return response.json();
 }
@@ -157,74 +181,75 @@ export async function addPersonImage(
   formData.append("name", name);
   formData.append("image", file);
 
-  const response = await fetch(
-    `${BASE}/api/FaceRecognition/people/${encodeURIComponent(employeeId)}/images`,
+  const response = await apiFetch(
+    `/api/FaceRecognition/people/${encodeURIComponent(employeeId)}/images`,
     { method: "POST", body: formData }
   );
   if (!response.ok) throw new Error(await readError(response));
 }
 
 export async function deletePerson(employeeId: string): Promise<void> {
-  const response = await fetch(
-    `${BASE}/api/FaceRecognition/people/${encodeURIComponent(employeeId)}`,
+  const response = await apiFetch(
+    `/api/FaceRecognition/people/${encodeURIComponent(employeeId)}`,
     { method: "DELETE" }
   );
   if (!response.ok) throw new Error(await readError(response));
 }
+
 export const recognizeStream = async (url: string): Promise<RecognizeResponse> => {
-  const response = await fetch(
-    `${process.env.NEXT_PUBLIC_API_URL}/api/FaceRecognition/recognize-stream`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url }),
-    }
-  );
+  const response = await apiFetch("/api/FaceRecognition/recognize-stream", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url }),
+  });
 
   if (!response.ok) throw new Error(await readError(response));
   return response.json();
 };
+
 export const recognizeUrl = async (url: string): Promise<RecognizeResponse> => {
-  const response = await fetch(
-    `${process.env.NEXT_PUBLIC_API_URL}/api/FaceRecognition/recognize-url`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url }),
-    }
-  );
+  const response = await apiFetch("/api/FaceRecognition/recognize-url", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url }),
+  });
 
   if (!response.ok) throw new Error(await readError(response));
   return response.json();
 };
-export type HourlyCount={
-  hour :string;
-  recognized:number;
-  unknown:number;
+
+export type HourlyCount = {
+  hour: string;
+  recognized: number;
+  unknown: number;
 };
-export type RecentSighting={
-  id:number;
-  employeeId:string;
-  name:string;
-  source:string;
-  similarity:number;
-  seenAt:string;
+
+export type RecentSighting = {
+  id: number;
+  employeeId: string;
+  name: string;
+  source: string;
+  similarity: number;
+  seenAt: string;
 };
-export type DashboardSummary={
-  registeredPeople:number;
-  newPeopleThisWeek:number;
-  recognized24h:number;
-  unknown24h:number;
-  uniquePeople24h:number;
-  averageSimilarity:number;
-  hourly:HourlyCount[];
-  recent:RecentSighting[];
+
+export type DashboardSummary = {
+  registeredPeople: number;
+  newPeopleThisWeek: number;
+  recognized24h: number;
+  unknown24h: number;
+  uniquePeople24h: number;
+  averageSimilarity: number;
+  hourly: HourlyCount[];
+  recent: RecentSighting[];
 };
-export async function getDashboardSummary():Promise<DashboardSummary>{
-const response =await fetch(
-  `${process.env.NEXT_PUBLIC_API_URL}/api/Dashboard/summary`,{cache:"no-store"}
-);
-if(!response.ok) throw new Error(await readError(response));
-return response.json();
+
+export async function getDashboardSummary(): Promise<DashboardSummary> {
+  const response = await apiFetch("/api/Dashboard/summary", { cache: "no-store" });
+  if (!response.ok) throw new Error(await readError(response));
+  return response.json();
 }
-export const sightingImageUrl = (id:number)=>`${process.env.NEXT_PUBLIC_API_URL}/api/FaceRecognition/sightings/${id}/image`;
+
+// Used as an <img src>, which cannot carry an Authorization header.
+export const sightingImageUrl = (id: number) =>
+  `${apiBase()}/api/FaceRecognition/sightings/${id}/image`;

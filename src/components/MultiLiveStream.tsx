@@ -27,6 +27,42 @@ const LOST_AFTER_MS = 12000; // a phone not seen this long is forgotten
 const HAND_HOLD_MS = 4000;
 const IMPROVE_MARGIN = 0.02; // a new frame must beat the old one by this much to replace it
 
+// ---- API base + auth (same fallback as lib/setup/api.ts) ----
+// NEXT_PUBLIC_API_URL when set, otherwise the page's own host on port 5015.
+const getApiBase = (): string => {
+  const env = process.env.NEXT_PUBLIC_API_URL;
+  if (env && env.trim() !== "") return env.trim().replace(/\/+$/, "");
+  if (typeof window !== "undefined" && window.location?.hostname) {
+    return `${window.location.protocol}//${window.location.hostname}:5015`;
+  }
+  return "http://localhost:5015";
+};
+
+// Same token the rest of the app sends (lib/setup/api.ts stores it as "optixon_auth_token").
+// The other names are only fallbacks.
+const TOKEN_KEYS = [
+  "optixon_auth_token",
+  "token",
+  "accessToken",
+  "access_token",
+  "authToken",
+  "jwt",
+];
+const getAuthHeaders = (): Record<string, string> => {
+  if (typeof window === "undefined") return {};
+  try {
+    for (const k of TOKEN_KEYS) {
+      const raw = window.localStorage.getItem(k);
+      if (!raw) continue;
+      const token = raw.replace(/^"+|"+$/g, "").replace(/^Bearer\s+/i, "").trim();
+      if (token) return { Authorization: `Bearer ${token}` };
+    }
+  } catch {
+    // localStorage can be blocked; the request is then sent without a token
+  }
+  return {};
+};
+
 // ---- Simple phone tracker ----
 type Box = { x: number; y: number; width: number; height: number };
 type Track = {
@@ -510,7 +546,7 @@ export default function MultiLiveStream({
 
     try {
       const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/PhoneDetection/save-snapshot`,
+        `${getApiBase()}/api/PhoneDetection/save-snapshot`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -844,16 +880,35 @@ export default function MultiLiveStream({
     const session = ++sessionRef.current;
 
     if (viewOnly && cameraId) {
-      // No detection here: the video comes from the server with boxes already drawn
-      setStreamSrc(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/CameraMonitor/${cameraId}/video`,
-      );
-      void watch(session);
+      // No detection here: the video comes from the server with boxes already drawn.
+      // An <img> cannot send an Authorization header, so first ask (with the token) for a
+      // short-lived, camera-bound ticket and put that in the video URL instead of the token.
+      // If the ticket cannot be had (older backend, no login), the plain URL is used as before.
+      void (async () => {
+        const base = `${getApiBase()}/api/CameraMonitor/${cameraId}`;
+        let src = `${base}/video`;
+        try {
+          const t = await fetch(`${base}/video-ticket`, {
+            method: "POST",
+            headers: getAuthHeaders(),
+          });
+          if (t.ok) {
+            const body = (await t.json()) as { ticket?: string };
+            if (body.ticket)
+              src += `?ticket=${encodeURIComponent(body.ticket)}`;
+          }
+        } catch {
+          // fall back to the plain URL
+        }
+        if (sessionRef.current !== session) return; // closed while waiting
+        setStreamSrc(src);
+        void watch(session);
+      })();
       return;
     }
 
     setStreamSrc(
-      `${process.env.NEXT_PUBLIC_API_URL}/api/FaceRecognition/stream/mjpeg?url=${encodeURIComponent(link)}`,
+      `${getApiBase()}/api/FaceRecognition/stream/mjpeg?url=${encodeURIComponent(link)}`,
     );
 
     modelIds.forEach((id) => void runLoop(id, link, session));
@@ -861,7 +916,7 @@ export default function MultiLiveStream({
 
   // View-only: the server already runs the models; this only shows its results
   const watch = async (session: number) => {
-    const api = `${process.env.NEXT_PUBLIC_API_URL}/api/CameraMonitor/${cameraId}`;
+    const api = `${getApiBase()}/api/CameraMonitor/${cameraId}`;
     let lastAlert = "";
     let first = true;
     const seen = new Map<string, string>(); // shot key -> fingerprint of the last version fetched
@@ -869,12 +924,15 @@ export default function MultiLiveStream({
 
     while (sessionRef.current === session) {
       try {
-        const r = await fetch(`${api}/state`);
+        // read on every poll, so a token that appears or changes after login is picked up
+        const r = await fetch(`${api}/state`, { headers: getAuthHeaders() });
         if (sessionRef.current !== session) break;
 
         if (!r.ok) {
           setError(
-            "The server is not processing this camera yet. Close and reopen in a few seconds.",
+            r.status === 401 || r.status === 403
+              ? "Not authorised to view this camera. Sign in again."
+              : "The server is not processing this camera yet. Close and reopen in a few seconds.",
           );
           delay = Math.min(delay * 2, 30000);
         } else {
@@ -947,6 +1005,7 @@ export default function MultiLiveStream({
 
             const img = await fetch(
               `${api}/best?key=${encodeURIComponent(key)}&t=${Date.now()}`,
+              { headers: getAuthHeaders() },
             );
             if (!img.ok || sessionRef.current !== session) continue;
             seen.set(key, fingerprint);
