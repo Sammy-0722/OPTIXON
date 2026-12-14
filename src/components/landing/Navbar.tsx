@@ -40,10 +40,10 @@ export default function Navbar() {
         </nav>
 
         <div className="hidden items-center gap-2 md:flex">
-          <Link href="/login" className="rounded-lg border border-[#1e2a47] px-4 py-2 text-[20px]font-medium text-white transition hover:border-slate-500 hover:bg-white/[0.04]">
+          <Link href="/login" className="rounded-lg border border-[#1e2a47] px-4 py-2 text-lgfont-medium text-white transition hover:border-slate-500 hover:bg-white/[0.04]">
             Log In
           </Link>
-          <Link href="/signup" className="rounded-lg bg-blue-600 px-4 py-2 text-[20px] font-medium text-white shadow-[0_0_24px_-6px_rgba(37,99,235,0.8)] transition hover:bg-blue-500">
+          <Link href="/signup" className="rounded-lg bg-blue-600 px-4 py-2 text-lg font-medium text-white shadow-[0_0_24px_-6px_rgba(37,99,235,0.8)] transition hover:bg-blue-500">
             Get Started
           </Link>
         </div>

@@ -1,7 +1,7 @@
 
 export default function RegisterPersonPage() {
   return (
-    <div className="min-h-screen bg-[#0b1425] p-6 lg:p-8">
+    <div className="min-h-screen bg-[#0b1425] p-6 lg:p-6">
 
       <div className="mb-8">
         <h1 className="text-2xl font-bold text-white">
@@ -53,7 +53,7 @@ export default function RegisterPersonPage() {
           </label>
 
           <div className="rounded-xl border-2 border-dashed border-slate-700 p-10 text-center">
-            <div className="text-3xl text-blue-400">↑</div>
+            <div className="text-2xl text-blue-400">↑</div>
 
             <p className="mt-3 text-sm text-white">
               Upload a face image
@@ -74,7 +74,7 @@ export default function RegisterPersonPage() {
         <div className="mt-8 flex justify-end">
           <button
             type="button"
-            className="rounded-lg bg-blue-600 px-6 py-3 text-sm font-medium text-white hover:bg-blue-500"
+            className="rounded-lg bg-blue-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-blue-500"
           >
             Register Person
           </button>

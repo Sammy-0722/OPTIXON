@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSetup } from "../SetupProvider";
 import { Banner } from "../ui";
-import { stepInfo, missingSlugs, paidModels } from "@/lib/setup/progress";
+import { hasFace, stepInfo, missingSlugs, paidModels, visibleSteps } from "@/lib/setup/progress";
 import { activateSetup, ApiError, errorMessage } from "@/lib/setup/api";
 import { STEPS } from "@/lib/setup/types";
 import type { StepSlug } from "@/lib/setup/types";
@@ -12,7 +12,7 @@ import { panel, primaryBtn, ghostBtn, smallBtn, badgeOk, badgeWarn } from "../st
 const labelOf = (slug: StepSlug) => STEPS.find((s) => s.slug === slug)?.label ?? slug;
 
 export default function ActivateStep() {
-  const { setup, setSetup, refresh } = useSetup();
+const { setup, sync, refresh } = useSetup();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -26,7 +26,7 @@ export default function ActivateStep() {
   const pending = missingSlugs(setup, serverMissing);
   const ready = pending.length === 0;
 
-  const items = STEPS.filter((s) => s.slug !== "activate").map((s) => {
+  const items = visibleSteps(setup).filter((s) => s.slug !== "activate").map((s) => {
     const i = stepInfo(setup, s.slug);
     return { slug: s.slug, label: s.label, done: i.done, notNeeded: !i.done && !i.required };
   });
@@ -37,7 +37,7 @@ export default function ActivateStep() {
     setServerMissing([]);
     setBusy(true);
     try {
-      setSetup(await activateSetup());
+  await sync(await activateSetup());
       router.push("/dashboard");
     } catch (e) {
       if (e instanceof ApiError && e.status === 400 && e.missing.length > 0) {
@@ -53,16 +53,16 @@ export default function ActivateStep() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <section className={panel}>
-        <h2 className="text-2xl font-semibold tracking-tight text-white">
-          {paidModels(setup).length} models · {setup.cameraCount} cameras · {setup.peopleCount} people
+        <h2 className="text-base font-semibold tracking-tight text-white">
+          {paidModels(setup).length} models · {setup.cameraCount} cameras{hasFace(setup) && ` · ${setup.peopleCount} people`}
         </h2>
 
-        <div className="mt-7 divide-y divide-[#1e2a45] border-y border-[#1e2a45]">
+        <div className="mt-4 divide-y divide-[#1e2a45] border-y border-[#1e2a45]">
           {items.map(({ slug, label, done, notNeeded }) => (
-            <div key={slug} className="flex items-center justify-between gap-4 py-6">
-              <span className="text-xl text-slate-200">{label}</span>
+            <div key={slug} className="flex items-center justify-between gap-4 py-3">
+              <span className="text-sm text-slate-200">{label}</span>
               <span className={done || notNeeded ? badgeOk : badgeWarn}>
                 {done ? "Done" : notNeeded ? "Not needed" : "Pending"}
               </span>
@@ -70,10 +70,10 @@ export default function ActivateStep() {
           ))}
         </div>
 
-        {error && <div className="mt-6"><Banner tone="err">{error}</Banner></div>}
+        {error && <div className="mt-4"><Banner tone="err">{error}</Banner></div>}
 
         {!setup.activated && pending.length > 0 && (
-          <div className="mt-6">
+          <div className="mt-4">
             <Banner tone="err">Finish these steps before activating:</Banner>
             <div className="flex flex-wrap gap-3">
               {pending.map((slug) => (
@@ -85,7 +85,7 @@ export default function ActivateStep() {
           </div>
         )}
 
-        {setup.activated && <div className="mt-6"><Banner tone="ok">Setup is complete. The dashboard is unlocked.</Banner></div>}
+        {setup.activated && <div className="mt-4"><Banner tone="ok">Setup is complete. The dashboard is unlocked.</Banner></div>}
       </section>
 
       <div className="flex items-center justify-between">

@@ -105,7 +105,7 @@ export function StatusPill({ status }: { status: Status }) {
 export function Stage({ children, empty = false }: { children: React.ReactNode; empty?: boolean }) {
   return (
     <div
-      className={`flex flex-1 items-center justify-center bg-[#0b1425] p-5 ${
+      className={`flex flex-1 items-center justify-center bg-[#0b1425] p-4 ${
         empty ? "min-h-[380px]" : ""
       }`}
     >
@@ -125,7 +125,7 @@ export function ViewportEmpty({
 }) {
   return (
     <div className="flex flex-col items-center py-8 text-center">
-      <span className="mb-3 grid h-12 w-12 place-items-center rounded-lg bg-[#16213a] text-slate-300">
+      <span className="mb-3 grid h-10 w-12 place-items-center rounded-lg bg-[#16213a] text-slate-300">
         <Icon className="h-5 w-5" />
       </span>
       <h3 className="text-base font-medium text-white">{title}</h3>

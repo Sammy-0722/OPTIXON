@@ -11,12 +11,12 @@ function SetupLoading() {
       aria-live="polite"
       className="flex min-h-screen items-center justify-center bg-[#070c1a] text-slate-400"
     >
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-3">
         <span
           aria-hidden="true"
-          className="h-6 w-6 animate-spin rounded-full border-2 border-[#1e2a45] border-t-[#2563eb] motion-reduce:animate-none"
+          className="h-5 w-5 animate-spin rounded-full border-2 border-[#1e2a45] border-t-[#2563eb] motion-reduce:animate-none"
         />
-        <span className="text-lg">Loading setup…</span>
+        <span className="text-sm">Loading setup…</span>
       </div>
     </div>
   );

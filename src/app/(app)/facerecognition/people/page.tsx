@@ -7,8 +7,8 @@ import {
   deletePerson,
   getPeople,
   registerPerson,
-  Person,
-} from "../../../lib/faceApi";
+  type Person,
+} from "@/lib/faceApi";
 
 export default function PeoplePage() {
   const [people, setPeople] = useState<Person[]>([]);
@@ -110,7 +110,7 @@ export default function PeoplePage() {
     "rounded-md border border-slate-700 bg-[#18253a] px-4 py-3 text-sm text-white outline-none focus:border-blue-500";
 
   return (
-    <div className="min-h-screen bg-[#0b1425] p-4 text-white sm:p-6 lg:p-8">
+    <div className="min-h-screen bg-[#0b1425] p-4 text-white sm:p-6 lg:p-6">
       <div className="mb-6 flex items-center justify-between border-b border-slate-800 pb-5">
         <div>
           <h1 className="text-xl font-bold sm:text-2xl">People Roster</h1>
@@ -173,7 +173,7 @@ export default function PeoplePage() {
           <button
             onClick={handleRegister}
             disabled={busy}
-            className="ml-auto rounded-md bg-blue-600 px-5 py-2.5 text-xs font-semibold hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+            className="ml-auto rounded-md bg-blue-600 px-3.5 py-2 text-xs font-semibold hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy ? "Working..." : "Register"}
           </button>
@@ -207,7 +207,7 @@ export default function PeoplePage() {
           <tbody>
             {people.length === 0 ? (
               <tr>
-                <td colSpan={4} className="p-8 text-center text-slate-500">
+                <td colSpan={4} className="p-6 text-center text-slate-500">
                   No people registered yet.
                 </td>
               </tr>

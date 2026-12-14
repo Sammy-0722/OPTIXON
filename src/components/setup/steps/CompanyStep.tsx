@@ -1,9 +1,10 @@
 "use client";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useSetup } from "../SetupProvider";
 import { Banner } from "../ui";
 import InfoPanel from "../InfoPanel";
+import { SESSION_STORAGE_KEY } from "@/lib/auth";
 import { isEmail } from "@/lib/setup/progress";
 import { errorMessage, saveCompany } from "@/lib/setup/api";
 import { labelCls, controlCls, primaryBtn, footerBar } from "../stepStyles";
@@ -13,38 +14,82 @@ const SIZES = ["1-10", "11-50", "51-200", "201-500", "501-1000", "1000+"];
 const COUNTRIES = ["India", "United Arab Emirates", "Singapore", "United Kingdom", "United States", "Australia", "Other"];
 
 const cardCls =
-  "w-full rounded-2xl border border-[#1e2a45] bg-[#0d1528] p-8 shadow-lg shadow-black/30 lg:p-12";
+  "w-full rounded-2xl border border-[#1e2a45] bg-[#0d1528] p-4 shadow-lg shadow-black/30 lg:p-5";
 
 /** Keeps a saved value selectable even if it is not in the default list. */
 const withCurrent = (list: string[], v: string) => (v && !list.includes(v) ? [v, ...list] : list);
 
+/** The saved session does not change while this step is open, so there is nothing to subscribe to. */
+const subscribeSession = () => () => {};
+
+/** Raw session string from storage. A string snapshot stays stable between renders. */
+function readSession(): string | null {
+  try {
+    return localStorage.getItem(SESSION_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** localStorage does not exist during server rendering. */
+const readServerSession = (): string | null => null;
+
+/** Name and email of the signed-in user, or empty strings if missing or malformed. */
+function parseContact(raw: string | null): { name: string; email: string } {
+  const empty = { name: "", email: "" };
+  if (!raw) return empty;
+  try {
+    const data: unknown = JSON.parse(raw);
+    if (typeof data !== "object" || data === null) return empty;
+    return {
+      name: "name" in data && typeof data.name === "string" ? data.name.trim() : "",
+      email: "email" in data && typeof data.email === "string" ? data.email.trim() : "",
+    };
+  } catch {
+    return empty;
+  }
+}
+
 export default function CompanyStep() {
-  const { setup, setSetup } = useSetup();
+  const { setup, sync } = useSetup();
   const router = useRouter();
   const c = setup.company;
+  const sessionRaw = useSyncExternalStore(subscribeSession, readSession, readServerSession);
+  const signedIn = parseContact(sessionRaw);
+
   const [name, setName] = useState(c?.name ?? "");
   const [industry, setIndustry] = useState(c?.industry || INDUSTRIES[0]);
   const [size, setSize] = useState(c?.size || SIZES[0]);
   const [country, setCountry] = useState(c?.country || "India");
-  const [contactName, setContactName] = useState(c?.contactName ?? "");
-  const [contactEmail, setContactEmail] = useState(c?.contactEmail ?? "");
+  // null means "nothing saved or typed yet", so the signed-in user's value is shown.
+  // Once the user types (even clearing the field), their input wins.
+  const [contactNameInput, setContactName] = useState<string | null>(c?.contactName || null);
+  const [contactEmailInput, setContactEmail] = useState<string | null>(c?.contactEmail || null);
   const [contactPhone, setContactPhone] = useState(c?.contactPhone ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const contactName = contactNameInput ?? signedIn.name;
+  const contactEmail = contactEmailInput ?? signedIn.email;
+
   async function submit() {
-    if (!name.trim()) return setError("Enter your company name.");
-    if (!contactName.trim()) return setError("Enter the contact person's name.");
-    if (!isEmail(contactEmail)) return setError("Enter a valid contact email.");
-    if (contactPhone.trim() && !/^[+\d][\d\s()-]{6,}$/.test(contactPhone.trim())) return setError("Enter a valid phone number.");
+    const cleanName = name.trim();
+    const cleanContactName = contactName.trim();
+    const cleanContactEmail = contactEmail.trim();
+    const cleanPhone = contactPhone.trim();
+
+    if (!cleanName) return setError("Enter your company name.");
+    if (!cleanContactName) return setError("Enter the contact person's name.");
+    if (!isEmail(cleanContactEmail)) return setError("Enter a valid contact email.");
+    if (cleanPhone && !/^[+\d][\d\s()-]{6,}$/.test(cleanPhone)) return setError("Enter a valid phone number.");
     setError("");
     setBusy(true);
     try {
       const next = await saveCompany({
-        name: name.trim(), industry, size, country,
-        contactName: contactName.trim(), contactEmail: contactEmail.trim(), contactPhone: contactPhone.trim(),
+        name: cleanName, industry, size, country,
+        contactName: cleanContactName, contactEmail: cleanContactEmail, contactPhone: cleanPhone,
       });
-      setSetup(next);
+      await sync(next);
       router.push("/setup/purchase");
     } catch (e) {
       setError(errorMessage(e, "Could not save company details."));
@@ -54,10 +99,10 @@ export default function CompanyStep() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <section className={cardCls}>
-        <div className="space-y-8">
-          <div className="grid gap-6 md:grid-cols-2">
+        <div className="space-y-3">
+          <div className="grid gap-4 md:grid-cols-2">
             <div>
               <label htmlFor="company-name" className={labelCls}>Company name</label>
               <input id="company-name" className={controlCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Acme Industries" autoComplete="organization" />
@@ -109,7 +154,7 @@ export default function CompanyStep() {
         items={[
           <><strong className="font-medium text-white">Company name</strong> is shown in the dashboard header and in your reports.</>,
           <><strong className="font-medium text-white">Industry</strong> and <strong className="font-medium text-white">company size</strong> help us tailor defaults for your account.</>,
-          <><strong className="font-medium text-white">Contact name, email and phone</strong> identify the account owner. The contact email is also the default recipient for alerts in step 5.</>,
+          <><strong className="font-medium text-white">Contact name, email and phone</strong> identify the account owner. The contact email is also the default recipient on the Alerts step.</>,
           <>Your details are saved to your account when you choose Save and continue.</>,
         ]}
       />

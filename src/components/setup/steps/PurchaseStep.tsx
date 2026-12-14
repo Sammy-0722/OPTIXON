@@ -3,14 +3,14 @@ import { useState } from "react";
 import { useSetup } from "../SetupProvider";
 import { Badge, Banner, StepNav } from "../ui";
 import InfoPanel from "../InfoPanel";
-import { canProceed, paidModels } from "@/lib/setup/progress";
+import { canProceed, nextStep, paidModels } from "@/lib/setup/progress";
 import { errorMessage, payPurchase, savePurchase } from "@/lib/setup/api";
 import { formatINR, MODELS, PLANS, planPrice, planSuffix } from "@/lib/setup/types";
 import type { ModelId, Plan } from "@/lib/setup/types";
 import { panel, primaryBtn, labelCls } from "../stepStyles";
 
 export default function PurchaseStep() {
-  const { setup, setSetup } = useSetup();
+  const { setup, sync } = useSetup();
   const paid = paidModels(setup);
   const [selected, setSelected] = useState<ModelId[]>(() =>
     paid.length === 0 ? setup.purchase?.models ?? [] : []
@@ -34,7 +34,7 @@ export default function PurchaseStep() {
     try {
       // Keep models that are already paid in the selection so saving never drops them.
       await savePurchase({ models: [...new Set([...paid, ...selected])], plan });
-      setSetup(await payPurchase());
+      await sync(await payPurchase());
       setBanner("Payment confirmed. Your models are now active.");
       setSelected([]);
     } catch (e) {
@@ -46,18 +46,18 @@ export default function PurchaseStep() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <section className={panel}>
-        <div className="mb-6 max-w-sm">
+        <div className="mb-4 max-w-sm">
           <span className={labelCls}>Billing</span>
-          <div role="group" aria-label="Billing plan" className="grid h-14 grid-cols-2 rounded-xl border border-[#1e2a45] bg-[#0a1020] p-1">
+          <div role="group" aria-label="Billing plan" className="grid h-10 grid-cols-2 rounded-xl border border-[#1e2a45] bg-[#0a1020] p-1">
             {PLANS.map((p) => (
               <button
                 key={p.id}
                 type="button"
                 disabled={busy}
                 onClick={() => setPlan(p.id)}
-                className={`rounded-lg text-lg font-medium transition-colors duration-200 ${
+                className={`rounded-lg text-sm font-medium transition-colors duration-200 ${
                   plan === p.id ? "bg-[#2563eb] text-white" : "text-slate-400 hover:text-white"
                 }`}
               >
@@ -75,17 +75,17 @@ export default function PurchaseStep() {
             return (
               <div
                 key={m.id}
-                className={`-mx-3 flex flex-wrap items-center justify-between gap-4 rounded-xl px-3 py-7 transition-colors duration-200 ${
+                className={`-mx-3 flex flex-wrap items-center justify-between gap-4 rounded-xl px-3 py-4 transition-colors duration-200 ${
                   checked ? "bg-[#2563eb]/[0.06]" : ""
                 }`}
               >
                 <div className="min-w-0">
-                  <div className="text-xl font-semibold text-white">{m.name}</div>
-                  <div className="mt-1.5 text-lg text-slate-400">{m.description}</div>
+                  <div className="text-sm font-semibold text-white">{m.name}</div>
+                  <div className="mt-1.5 text-sm text-slate-400">{m.description}</div>
                 </div>
 
-                <div className="flex items-center gap-5">
-                  <span className="text-xl font-medium text-slate-200">
+                <div className="flex items-center gap-4">
+                  <span className="text-sm font-medium text-slate-200">
                     {formatINR(planPrice(m, plan))}{planSuffix(plan)}
                   </span>
                   {active ? (
@@ -93,7 +93,7 @@ export default function PurchaseStep() {
                   ) : (
                     <input
                       type="checkbox"
-                      className="h-7 w-7 shrink-0 accent-[#2563eb]"
+                      className="h-5 w-5 shrink-0 accent-[#2563eb]"
                       checked={checked}
                       disabled={busy}
                       onChange={() => toggle(m.id)}
@@ -106,11 +106,11 @@ export default function PurchaseStep() {
           })}
         </div>
 
-        {error && <div className="mt-6"><Banner tone="err">{error}</Banner></div>}
-        {banner && <div className="mt-6"><Banner tone="ok">{banner}</Banner></div>}
+        {error && <div className="mt-4"><Banner tone="err">{error}</Banner></div>}
+        {banner && <div className="mt-4"><Banner tone="ok">{banner}</Banner></div>}
 
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[#1e2a45] pt-6">
-          <div className="text-xl text-slate-300">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-[#1e2a45] pt-4">
+          <div className="text-sm text-slate-300">
             {selected.length > 0 ? (
               <>
                 <span className="font-semibold text-white">
@@ -135,13 +135,13 @@ export default function PurchaseStep() {
           <><strong className="font-medium text-white">Active</strong> models are paid for and can be assigned to cameras.</>,
           <>Tick one or more models, choose <strong className="font-medium text-white">Monthly</strong> or <strong className="font-medium text-white">Yearly</strong> billing, then use Pay now. The final amount is confirmed when you pay.</>,
           <>If payment fails, the reason is shown here and your selection is kept so you can try again.</>,
-          <>At least one paid model is required to continue to the Cameras step.</>,
+          <>At least one paid model is required to continue to the next step.</>,
         ]}
       />
 
       <StepNav
         back="company"
-        next="cameras"
+        next={nextStep(setup, "purchase")}
         canContinue={canProceed(setup, "purchase")}
         hint="Purchase at least one model to continue."
       />

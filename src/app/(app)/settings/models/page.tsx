@@ -6,7 +6,7 @@ import { Card } from "@/components/setup/ui";
 
 export default function ModelSetupPage() {
   return (
-    <AdminPage title="Model setup" subtitle="Switch your purchased models on or off.">
+    <AdminPage title="Model settings" subtitle="Switch your purchased models on or off.">
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <div className="xl:col-span-2">
           <ModelToggles alwaysShow />
@@ -14,7 +14,7 @@ export default function ModelSetupPage() {
 
         <Card title="Good to know">
           <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-slate-400">
-            <li>A model that is switched off disappears from the sidebar and can't be assigned to cameras.</li>
+            <li>A model that is switched off disappears from the sidebar and can&apos;t be assigned to cameras.</li>
             <li>Switching a model off does not cancel your plan or change its expiry date.</li>
             <li>
               Need another model? Go to{" "}

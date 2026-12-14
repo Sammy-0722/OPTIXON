@@ -21,7 +21,7 @@ export default function Features() {
   return (
     <section id="features" className="scroll-mt-24 border-t border-white/[0.06] py-24">
       <div className="mx-auto max-w-[1920px] px-4 sm:px-6 lg:px-10 2xl:px-16">
-        <h2 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">Buy only the models you need</h2>
+        <h2 className="text-lg font-bold tracking-tight text-white sm:text-lg">Buy only the models you need</h2>
         <p className="mt-3 max-w-xl text-slate-400">Each model works on the cameras you choose, with data kept separate for every company.</p>
 
         <div className="mt-12 grid gap-4 lg:grid-cols-3">

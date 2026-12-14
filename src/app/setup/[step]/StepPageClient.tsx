@@ -15,7 +15,7 @@ import ActivateStep from "@/components/setup/steps/ActivateStep";
 export default function StepPageClient() {
   const { step } = useParams<{ step: string }>();
   const router = useRouter();
-  const { hydrated, frontier, loadError, reload } = useSetup();
+  const { hydrated, frontier, loadError, refresh } = useSetup();
   const def = STEPS.find((s) => s.slug === step);
   const blocked = !def || def.n > frontier;
 
@@ -29,8 +29,8 @@ export default function StepPageClient() {
     return (
       <section className={panel}>
         <Banner tone="err">{loadError}</Banner>
-        <div className="mt-6">
-          <button type="button" className={primaryBtn} onClick={reload}>Try again</button>
+        <div className="mt-4">
+          <button type="button" className={primaryBtn} onClick={() => void refresh()}>Try again</button>
         </div>
       </section>
     );
@@ -41,10 +41,10 @@ export default function StepPageClient() {
   // Width comes from the shell's 65vw container for every step.
   return (
     <div className="mx-auto w-full max-w-none">
-      <p className="text-sm font-semibold uppercase tracking-[0.22em] text-[#2563eb]">
+      <p className="mt-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#2563eb]">
         Step {def.n} of {STEPS.length}
       </p>
-      <h1 className="mb-8 mt-2.5 text-3xl font-bold tracking-tight text-white lg:text-4xl">{def.label}</h1>
+      <h1 className="mb-3 mt-1 text-lg font-bold tracking-tight text-white">{def.label}</h1>
       {def.slug === "company" && <CompanyStep />}
       {def.slug === "purchase" && <PurchaseStep />}
       {def.slug === "cameras" && <CamerasStep />}

@@ -8,7 +8,7 @@ import { errorMessage, saveAlerts } from "@/lib/setup/api";
 import { panel, labelCls, controlCls, checkRow, checkBox, primaryBtn, footerBar } from "../stepStyles";
 
 export default function AlertsStep({ isWizard = true }: { isWizard?: boolean }) {
-  const { setup, setSetup } = useSetup();
+  const { setup, sync } = useSetup();
   const saved = setup.alerts;
   const [emails, setEmails] = useState(
     (saved?.emails.length ? saved.emails.join(", ") : setup.company?.contactEmail) ?? ""
@@ -30,7 +30,7 @@ export default function AlertsStep({ isWizard = true }: { isWizard?: boolean }) 
     setError("");
     setBusy(true);
     try {
-      setSetup(await saveAlerts({ emails: list, phoneAlertSeconds: secs, notifyOnUnknownFaces: unknown }));
+      await sync(await saveAlerts({ emails: list, phoneAlertSeconds: secs, notifyOnUnknownFaces: unknown }));
       setOk(true);
     } catch (e) {
       setError(errorMessage(e, "Could not save alert settings."));
@@ -40,9 +40,9 @@ export default function AlertsStep({ isWizard = true }: { isWizard?: boolean }) 
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <section className={panel}>
-        <div className="space-y-8">
+        <div className="space-y-3">
           <div>
             <label htmlFor="alert-email" className={labelCls}>Alert emails</label>
             <input
@@ -96,7 +96,7 @@ export default function AlertsStep({ isWizard = true }: { isWizard?: boolean }) 
         ]}
       />
 {isWizard && (
-      <StepNav back="people" next="activate" canContinue={canProceed(setup, "alerts")} hint="Save alert settings to continue." />
+      <StepNav back="cameras" next="activate" canContinue={canProceed(setup, "alerts")} hint="Save alert settings to continue." />
       )}
     </div>
 

@@ -27,7 +27,8 @@ export default function PurchasesPage() {
   const total = MODELS.filter((m) => selected.includes(m.id)).reduce((sum, m) => sum + planPrice(m, plan), 0);
   const suffix = planSuffix(plan);
   const planLabel = PLANS.find((p) => p.id === plan)?.label ?? plan;
-  const now = Date.now();
+  // Read the clock once, when the page opens, so rendering stays pure.
+  const [now] = useState(() => Date.now());
 
   const toggle = (id: ModelId) => {
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));

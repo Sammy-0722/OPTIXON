@@ -4,7 +4,7 @@ import { ButtonHTMLAttributes, ReactNode } from "react";
 import { useRouter } from "next/navigation";
 
 export const inputCls =
-  "block w-full rounded-xl border border-slate-800 bg-[#091020] px-4 py-3 text-[15px] text-slate-100 placeholder:text-slate-500 transition focus:border-blue-500 focus:outline-none focus:ring-4 focus:ring-blue-500/15 disabled:opacity-50";
+  "block w-full rounded-xl border border-slate-800 bg-[#091020] px-4 py-3 text-sm text-slate-100 placeholder:text-slate-500 transition focus:border-blue-500 focus:outline-none focus:ring-4 focus:ring-blue-500/15 disabled:opacity-50";
 
 export const fileCls =
   inputCls +
@@ -117,7 +117,7 @@ export function Button({
   return (
     <button
       {...rest}
-      className={`inline-flex items-center justify-center rounded-xl px-5 py-2.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${variants[variant]} ${className}`}
+      className={`inline-flex items-center justify-center rounded-xl px-3.5 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${variants[variant]} ${className}`}
     />
   );
 }
@@ -141,7 +141,7 @@ export function StepNav({
       )}
       <div className="flex items-center justify-between gap-4">
         <Button
-           className="px-12 py-4 text-x"
+           className="px-12 py-4 text-sm"
           variant="ghost"
           disabled={!back}
           onClick={() => back && router.push(`/setup/${back}`)}

@@ -1,7 +1,7 @@
 
 export default function RecognizeFacePage() {
   return (
-    <div className="min-h-screen bg-[#0b1425] p-6 lg:p-8">
+    <div className="min-h-screen bg-[#0b1425] p-6 lg:p-6">
 
       <div className="mb-8">
         <h1 className="text-2xl font-bold text-white">
@@ -25,7 +25,7 @@ export default function RecognizeFacePage() {
 
         <div className="mt-6 rounded-xl border-2 border-dashed border-slate-700 p-12 text-center">
 
-          <div className="text-4xl text-blue-400">◎</div>
+          <div className="text-2xl text-blue-400">◎</div>
 
           <p className="mt-4 text-sm text-white">
             Upload an image for recognition
@@ -42,7 +42,7 @@ export default function RecognizeFacePage() {
         <div className="mt-6 flex justify-end">
           <button
             type="button"
-            className="rounded-lg bg-blue-600 px-6 py-3 text-sm font-medium text-white hover:bg-blue-500"
+            className="rounded-lg bg-blue-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-blue-500"
           >
             Recognize Face
           </button>

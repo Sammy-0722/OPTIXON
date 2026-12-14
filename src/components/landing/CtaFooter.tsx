@@ -25,11 +25,11 @@ export function CtaBanner() {
       <div className="relative mx-auto max-w-[1920px] overflow-hidden rounded-3xl border border-[#1e2a47] bg-[#0f172b] px-6 py-16 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] sm:px-12">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(50%_80%_at_50%_0%,rgba(37,99,235,0.35),transparent)]" />
         <div className="relative">
-          <h2 className="mx-auto max-w-2xl text-3xl font-bold tracking-tight text-white sm:text-4xl">Put your cameras to work today</h2>
+          <h2 className="mx-auto max-w-2xl text-lg font-bold tracking-tight text-white sm:text-lg">Put your cameras to work today</h2>
           <p className="mx-auto mt-4 max-w-xl text-slate-400">Create your company, switch on the models you need and see detections on your own streams within minutes.</p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Link href="/signup" className="rounded-lg bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-[0_0_32px_-6px_rgba(37,99,235,0.9)] transition hover:bg-blue-500">Create your company</Link>
-            <Link href="/login" className="rounded-lg border border-[#243252] px-6 py-3 text-sm font-semibold text-white transition hover:bg-white/[0.05]">Sign in</Link>
+            <Link href="/signup" className="rounded-lg bg-blue-600 px-3.5 py-2 text-sm font-semibold text-white shadow-[0_0_32px_-6px_rgba(37,99,235,0.9)] transition hover:bg-blue-500">Create your company</Link>
+            <Link href="/login" className="rounded-lg border border-[#243252] px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-white/[0.05]">Sign in</Link>
           </div>
         </div>
       </div>

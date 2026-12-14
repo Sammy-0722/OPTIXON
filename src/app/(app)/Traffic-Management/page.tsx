@@ -298,7 +298,7 @@ export default function TrafficManagementPage() {
   const [recError, setRecError] = useState("");
   const [playError, setPlayError] = useState(false);
 
-  const seenRef = useRef>(new Map());
+const seenRef = useRef<Map<string, Seen>>(new Map());
   const sessionRef = useRef<string | null>(null);
   const previewRef = useRef<string | null>(null);
 
@@ -737,20 +737,6 @@ export default function TrafficManagementPage() {
   return (
     <Workspace>
       <div className="tm-text">
-        <style>{`
-          .tm-text .text-\\[10px\\],
-          .tm-text .text-\\[11px\\],
-          .tm-text .text-\\[12px\\],
-          .tm-text .text-xs { font-size: 1.2125rem !important; line-height: 1.5 !important; }
-          .tm-text .text-\\[13px\\],
-          .tm-text .text-sm { font-size: 1.33375rem !important; line-height: 1.54 !important; }
-          .tm-text [role="tablist"] button {
-            font-size: 1.151875rem !important;
-            gap: 0.375rem;
-            padding-left: 0.625rem;
-            padding-right: 0.625rem;
-          }
-        `}</style>
 
         {/* ------------------------------------------------ header */}
         <PageHeader
@@ -784,7 +770,7 @@ export default function TrafficManagementPage() {
               role="tab"
               aria-selected={tab === id}
               onClick={() => setTab(id)}
-              className={`${tabBtn(tab === id)} ${focus}`}
+              className={`${tabBtn(tab === id)} whitespace-nowrap ${focus}`}
             >
               <Icon d={ICONS[icon]} className="h-4 w-4" />
               {label}
@@ -793,12 +779,12 @@ export default function TrafficManagementPage() {
         </div>
 
         {tab !== "recordings" ? (
-          <div className="mt-5 grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
+          <div className="mt-5 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
             {/* ============================================ main column */}
             <div className="min-w-0 space-y-5">
               {/* source */}
-              <section className={`${card} p-5`}>
-                <h2 className="mb-4 text-2xl font-semibold text-white">
+              <section className={`${card} p-4`}>
+                <h2 className="mb-4 text-lg font-semibold text-white">
                   {tab === "live"
                     ? "Camera stream"
                     : tab === "video"
@@ -979,10 +965,10 @@ export default function TrafficManagementPage() {
               </div>
 
               {/* violations + objects */}
-              <div className="grid gap-5 2xl:grid-cols-2">
-                <section className={`${card} p-5`}>
+              <div className="grid gap-4 2xl:grid-cols-2">
+                <section className={`${card} p-4`}>
                   <div className="mb-4 flex items-baseline justify-between gap-3">
-                    <h2 className="text-2xl font-semibold text-white">
+                    <h2 className="text-lg font-semibold text-white">
                       Violations log
                     </h2>
                     <span className="text-sm text-slate-400">
@@ -1008,9 +994,9 @@ export default function TrafficManagementPage() {
                   </div>
                 </section>
 
-                <section className={`${card} p-5`}>
+                <section className={`${card} p-4`}>
                   <div className="mb-4 flex items-baseline justify-between gap-3">
-                    <h2 className="text-2xl font-semibold text-white">
+                    <h2 className="text-lg font-semibold text-white">
                       Objects detected
                     </h2>
                     <span className="text-sm text-slate-400">
@@ -1059,9 +1045,9 @@ export default function TrafficManagementPage() {
             </div>
 
             {/* ============================================ settings panel */}
-            <aside className={`${card} min-w-0 space-y-6 p-5 xl:sticky xl:top-4`}>
+            <aside className={`${card} min-w-0 space-y-5 p-4 xl:sticky xl:top-4`}>
               <div className="flex items-center justify-between gap-3">
-                <h2 className="text-2xl font-semibold text-white">Settings</h2>
+                <h2 className="text-lg font-semibold text-white">Settings</h2>
                 {locked && (
                   <span className="text-xs text-amber-300">
                     Locked while running
@@ -1251,7 +1237,7 @@ export default function TrafficManagementPage() {
                 <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-[#16213a] text-slate-300">
                   <Icon d={ICONS.film} className="h-6 w-6" />
                 </span>
-                <h2 className="text-2xl font-semibold text-white">
+                <h2 className="text-lg font-semibold text-white">
                   No recordings yet
                 </h2>
                 <p className="max-w-md text-sm text-slate-400">
@@ -1260,11 +1246,11 @@ export default function TrafficManagementPage() {
                 </p>
               </section>
             ) : (
-              <div className="grid items-start gap-5 xl:grid-cols-[400px_minmax(0,1fr)]">
+              <div className="grid items-start gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
                 {/* ---------- list */}
-                <section className={`${card} p-5`}>
+                <section className={`${card} p-4`}>
                   <div className="mb-4 flex items-center justify-between">
-                    <h2 className="text-2xl font-semibold text-white">
+                    <h2 className="text-lg font-semibold text-white">
                       Recordings{" "}
                       <span className="text-sm font-normal text-slate-400">
                         ({recs.length})
@@ -1348,7 +1334,7 @@ export default function TrafficManagementPage() {
                   >
                     <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-5">
                       <div className="min-w-0">
-                        <h2 className="truncate text-2xl font-semibold text-white">
+                        <h2 className="truncate text-lg font-semibold text-white">
                           {fmtDate(current.createdAt)}
                         </h2>
                         <p className="mt-0.5 truncate text-sm text-slate-400">
@@ -1689,7 +1675,7 @@ function Stat({
   return (
     <div className={`${card} px-5 py-4`}>
       <span className="block text-sm text-slate-400">{label}</span>
-      <strong className="mt-1.5 block text-2xl font-semibold text-white">
+      <strong className="mt-1.5 block text-xl font-semibold text-white">
         {value}
         {unit && value !== "--" && (
           <span className="ml-1.5 text-sm font-normal text-slate-400">

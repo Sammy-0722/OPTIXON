@@ -11,7 +11,7 @@ export default function HowItWorks() {
   return (
     <section id="how-it-works" className="scroll-mt-24 border-t border-white/[0.06] py-24">
       <div className="mx-auto max-w-[1920px] px-4 sm:px-6 lg:px-10 2xl:px-16">
-        <h2 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">From sign-up to live detections in minutes</h2>
+        <h2 className="text-lg font-bold tracking-tight text-white sm:text-lg">From sign-up to live detections in minutes</h2>
 
         <ol className="relative mt-12 grid gap-4 md:grid-cols-4">
           <div className="pointer-events-none absolute left-[12%] right-[12%] top-[38px] hidden h-px bg-gradient-to-r from-transparent via-blue-500/40 to-transparent md:block" />

@@ -48,8 +48,8 @@ export default function ModelToggles({ alwaysShow = false }: { alwaysShow?: bool
   }
 
   return (
-    <section className="w-full rounded-2xl border border-[#1e2a45] bg-[#0d1528] p-6 shadow-lg shadow-black/30 lg:p-8">
-      <h2 className="mb-2 text-2xl font-semibold tracking-tight text-white">Active models</h2>
+    <section className="w-full rounded-2xl border border-[#1e2a45] bg-[#0d1528] p-6 shadow-lg shadow-black/30 lg:p-6">
+      <h2 className="mb-2 text-lg font-semibold tracking-tight text-white">Active models</h2>
       <p className="mb-6 text-lg text-slate-400">
         Turn a model off to hide its module and stop assigning it to cameras. Your plan and payment are not affected.
       </p>
