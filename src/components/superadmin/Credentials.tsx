@@ -7,7 +7,7 @@ import {
   errorMessage,
   isAuthError,
 } from "../../lib/superadmin/api";
-import type { ChangeCredentialsRequest } from "../../lib/superadmin/api";
+import type { ChangeCredentialsInput } from "../../lib/superadmin/api";
 import type { Session } from "../../lib/superadmin/session";
 import {
   Card,
@@ -56,7 +56,7 @@ export default function CredentialsView({
     if (newPassword && newPassword !== confirm)
       return setError("The new password and its confirmation do not match.");
 
-    const body: ChangeCredentialsRequest = { currentPassword };
+    const body: ChangeCredentialsInput = { currentPassword };
     if (name) body.newName = name;
     if (email) body.newEmail = email;
     if (newPassword) body.newPassword = newPassword;
@@ -64,7 +64,7 @@ export default function CredentialsView({
     setBusy(true);
     setError("");
     try {
-      const res = await changeCredentials(session.token, body);
+      const res = await changeCredentials(body);
 
       // keep the session going: use the fresh token if one came back
       onSessionUpdate({

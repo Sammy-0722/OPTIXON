@@ -4,27 +4,36 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Car } from "lucide-react";
 import * as signalR from "@microsoft/signalr"; // npm i @microsoft/signalr
-import { PageHeader } from "@/components/ui/kit";
+import { PageHeader, btnPrimary } from "@/components/ui/kit";
 import { Workspace, glass, tabBtn } from "@/components/ui/studio";
+import { getApiBase } from "@/lib/apiClient";
 
 /**
- * Traffic Management: src/app/Traffic-Management/page.tsx
+ * Traffic Management: src/app/(app)/Traffic-Management/page.tsx
  *
- * REST   POST /api/traffic-detection/start | stop | upload | import-url | calibrations
+ * REST   POST /api/traffic-detection/start | stop | upload | import-url | calibrations?kind=lane|speed
  *             /recordings/{file}/render
  *        GET  status | recordings | calibrations | recordings/{file}/variant
  *        DELETE recordings/{file}
  * SignalR  hub "/hubs/traffic":  TrafficFrame | TrafficEvent | TrafficStatus
+ *
+ * Every request to the API sends the login cookie (credentials: "include"), and so does the hub connection,
+ * so the REST calls and the live feed are always the same company.
  *
  * .env.local:
  *   NEXT_PUBLIC_API_URL=http://localhost:5015
  *   NEXT_PUBLIC_HUB_URL=http://localhost:5015/hubs/traffic   (optional, this is the default)
  */
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5015";
+const API = getApiBase();
 const HUB_URL = process.env.NEXT_PUBLIC_HUB_URL ?? `${API}/hubs/traffic`;
 const BASE = `${API}/api/traffic-detection`;
 const MAX_SEEN = 300; // vehicles remembered for the table; older ones are dropped
+const MAX_PLATES = 2000; // plates remembered for the violations log (tiny strings, so this can be generous)
+
+/** fetch() that always sends the login cookie to the API (it runs on another origin than this page). */
+const send = (url: string, init: RequestInit = {}) =>
+  fetch(url, { ...init, credentials: "include" });
 
 /* ---------------------------------------------------------------- types */
 
@@ -98,7 +107,13 @@ type Seen = {
   first: number;
   last: number;
 };
-type Calibs = { lanes: string[]; speed: string[]; folder?: string };
+type Calibs = {
+  lanes: string[];
+  speed: string[];
+  folder?: string;
+  laneFolder?: string;
+  speedFolder?: string;
+};
 
 /* ------------------------------------------------------------ constants */
 
@@ -173,21 +188,21 @@ const REC_STATUS: Record<string, { text: string; cls: string }> = {
   },
   processing: {
     text: "Converting…",
-    cls: "border border-blue-500/30 bg-blue-500/10 text-blue-300",
+    cls: "border border-indigo-500/30 bg-indigo-500/12 text-indigo-300",
   },
   recording: {
     text: "Recording…",
-    cls: "border border-blue-500/30 bg-blue-500/10 text-blue-300",
+    cls: "border border-rose-500/30 bg-rose-500/12 text-rose-300",
   },
   failed: {
     text: "Failed",
-    cls: "border border-red-500/30 bg-red-500/10 text-red-300",
+    cls: "border border-rose-500/30 bg-rose-500/10 text-rose-300",
   },
 };
 
 const focus =
-  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500";
-const field = `h-10 w-full min-w-0 rounded-lg border border-[#1e2a47] bg-[#0b1425] px-3 text-sm text-slate-100 placeholder:text-slate-500 disabled:opacity-60 ${focus}`;
+  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500";
+const field = `h-10 w-full min-w-0 rounded-xl border border-white/[0.1] bg-[#090b11] px-3.5 text-sm text-slate-100 placeholder:text-slate-500 disabled:opacity-60 ${focus}`;
 const card = glass;
 
 const time = (ms: number) => new Date(ms).toLocaleTimeString();
@@ -219,6 +234,7 @@ function uploadVideo(file: File, onProgress: (pct: number) => void) {
   return new Promise<{ uploadId: string }>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `${BASE}/upload`);
+    xhr.withCredentials = true; // send the login cookie, same as the fetch calls
     xhr.upload.onprogress = (e) =>
       e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
     xhr.onload = () => {
@@ -285,6 +301,7 @@ export default function TrafficManagementPage() {
   const [image, setImage] = useState<string | null>(null);
   const [stats, setStats] = useState<EngineStats>(EMPTY);
   const [seen, setSeen] = useState<Seen[]>([]);
+  const [plates, setPlates] = useState<Record<string, string>>({}); // track id -> last plate read, for the whole run
   const [events, setEvents] = useState<LiveEvent[]>([]);
   const [hubOk, setHubOk] = useState(false);
   const [calibs, setCalibs] = useState<Calibs>({ lanes: [], speed: [] });
@@ -298,9 +315,12 @@ export default function TrafficManagementPage() {
   const [recError, setRecError] = useState("");
   const [playError, setPlayError] = useState(false);
 
-const seenRef = useRef<Map<string, Seen>>(new Map());
+  // refs (note the generics: without them `useRef>(...)` parses as a comparison and returns a boolean)
+  const seenRef = useRef<Map<string, Seen>>(new Map());
+  const platesRef = useRef<Map<string, string>>(new Map());
   const sessionRef = useRef<string | null>(null);
   const previewRef = useRef<string | null>(null);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const active =
     state === "starting" ||
@@ -314,9 +334,11 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
     setImage(null);
     setStats(EMPTY);
     setSeen([]);
+    setPlates({});
     setEvents([]);
     setError("");
     seenRef.current = new Map();
+    platesRef.current = new Map();
   };
 
   // The preview URL is created in the change handler (not in an effect) and freed on change/unmount.
@@ -343,15 +365,15 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
 
   /* ---------- data loading ---------- */
   const loadRecs = useCallback(() => {
-    fetch(`${BASE}/recordings`)
+    send(`${BASE}/recordings`)
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((list: Recording[]) => setRecs(Array.isArray(list) ? list : []))
       .catch(() => {});
   }, []);
 
-  /** Calibration files in the API's configs folder (also used by "Rescan files"). */
+  /** Calibration files this company can start with (also used by "Rescan files"). */
   const loadCalibs = useCallback(() => {
-    fetch(`${BASE}/calibrations`)
+    send(`${BASE}/calibrations`)
       .then((r) => {
         if (!r.ok) throw new Error(String(r.status));
         return r.json() as Promise<Calibs>;
@@ -379,8 +401,10 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
     setError("");
     const form = new FormData();
     form.append("file", f);
+    // the API saves it into this company's folder for that kind, which is where Start looks for it
+    const apiKind = kind === "lanes" ? "lane" : "speed";
     try {
-      const r = await fetch(`${BASE}/calibrations`, {
+      const r = await send(`${BASE}/calibrations?kind=${apiKind}`, {
         method: "POST",
         body: form,
       });
@@ -410,8 +434,17 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
   useEffect(() => {
     let disposed = false;
 
+    const clearRetry = () => {
+      if (retryTimerRef.current) {
+        clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+    };
+
+    // withCredentials: the hub reads the same login cookie as the REST calls, so the server
+    // puts this browser in its own company's group (otherwise it would receive nothing).
     const conn = new signalR.HubConnectionBuilder()
-      .withUrl(HUB_URL)
+      .withUrl(HUB_URL, { withCredentials: true })
       .withAutomaticReconnect({
         nextRetryDelayInMilliseconds: (ctx) =>
           Math.min(15000, 1000 * (ctx.previousRetryCount + 1)),
@@ -425,14 +458,25 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
       setStats(p.stats);
 
       const map = seenRef.current;
+      const plateMap = platesRef.current;
+      let platesChanged = false;
       for (const v of p.vehicles ?? []) {
         const id = String(v.id);
         const prev = map.get(id);
+
+        // An empty or missing plate means "not read in this frame", never "no plate":
+        // keep the last real reading. (`??` is not enough: it lets "" through and wipes the plate.)
+        const plate = v.plate?.trim() || undefined;
+        if (plate && plateMap.get(id) !== plate) {
+          plateMap.set(id, plate);
+          platesChanged = true;
+        }
+
         map.set(id, {
           id,
-          plate: v.plate ?? prev?.plate,
-          lane: v.laneName ?? undefined,
-          speed: v.speedKmh ?? undefined,
+          plate: plate ?? prev?.plate,
+          lane: v.laneName || prev?.lane,
+          speed: v.speedKmh ?? prev?.speed,
           first: prev?.first ?? p.timestampMs,
           last: p.timestampMs,
         });
@@ -443,6 +487,13 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
           .slice(0, map.size - MAX_SEEN)
           .forEach((o) => map.delete(o.id));
       }
+      if (plateMap.size > MAX_PLATES) {
+        // Map keeps insertion order, so the first keys are the oldest
+        Array.from(plateMap.keys())
+          .slice(0, plateMap.size - MAX_PLATES)
+          .forEach((k) => plateMap.delete(k));
+      }
+      if (platesChanged) setPlates(Object.fromEntries(plateMap));
       setSeen(
         Array.from(map.values())
           .sort((a, b) => b.last - a.last)
@@ -484,20 +535,21 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
 
     const connect = async () => {
       if (disposed) return;
+      clearRetry();
       try {
         await conn.start();
         if (!disposed) setHubOk(true);
       } catch {
         if (!disposed) {
           setHubOk(false);
-          setTimeout(connect, 3000);
+          retryTimerRef.current = setTimeout(connect, 3000);
         }
       }
     };
-    connect();
+    void connect();
 
     // pick up an analysis that is already running (page reload)
-    fetch(`${BASE}/status`)
+    send(`${BASE}/status`)
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((s) => {
         setState(s.state);
@@ -508,7 +560,8 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
 
     return () => {
       disposed = true;
-      conn.stop();
+      clearRetry();
+      void conn.stop();
     };
   }, [loadRecs]);
 
@@ -537,7 +590,7 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
             "Paste a full http:// or https:// link to a video file.",
           );
         setBusy("downloading");
-        const r = await fetch(`${BASE}/import-url`, {
+        const r = await send(`${BASE}/import-url`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ url: videoLink.trim() }),
@@ -554,6 +607,7 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
     }
     setBusy("");
     clearLive();
+    sessionRef.current = null;
 
     const body = {
       ...source,
@@ -573,7 +627,7 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
       confidence: Number(conf),
     };
     try {
-      const res = await fetch(`${BASE}/start`, {
+      const res = await send(`${BASE}/start`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -599,7 +653,7 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
   const stop = async () => {
     setState("stopping");
     try {
-      await fetch(`${BASE}/stop`, { method: "POST" });
+      await send(`${BASE}/stop`, { method: "POST" });
     } catch {
       setError("Could not stop the analysis.");
     }
@@ -638,7 +692,7 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
     setRenderBusy(r.fileName);
     try {
       for (let i = 0; i < 150; i++) {
-        const res = await fetch(`${plain}/render`, {
+        const res = await send(`${plain}/render`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -702,7 +756,7 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
 
   const removeRec = async (name: string) => {
     if (!window.confirm(`Delete this recording?\n${name}`)) return;
-    await fetch(`${BASE}/recordings/${encodeURIComponent(name)}`, {
+    await send(`${BASE}/recordings/${encodeURIComponent(name)}`, {
       method: "DELETE",
     });
     if (playing?.name === name) setPlaying(null);
@@ -714,7 +768,7 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
     state === "running"
       ? "bg-emerald-400"
       : state === "error"
-        ? "bg-red-400"
+        ? "bg-rose-400"
         : active
           ? "bg-amber-400"
           : "bg-slate-500";
@@ -762,7 +816,7 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
         {/* ------------------------------------------------ tabs */}
         <div
           role="tablist"
-          className="mt-4 flex w-full max-w-2xl gap-1.5 rounded-xl border border-[#1e2a47] bg-[#0b1425] p-1.5"
+          className="mt-4 flex w-full max-w-2xl gap-1 rounded-xl border border-white/[0.08] bg-[#090b11] p-1"
         >
           {TABS.map(([id, label, icon]) => (
             <button
@@ -811,7 +865,7 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
                       aria-label="Choose video"
                       disabled={locked}
                       onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
-                      className={`${field} flex-1 py-1.5 text-slate-300 file:mr-3 file:rounded-md file:border-0 file:bg-blue-500/10 file:px-3 file:py-1 file:text-sm file:text-blue-300`}
+                      className={`${field} flex-1 py-1.5 text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-500/15 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-indigo-300`}
                     />
                   )}
                   {tab === "url" && (
@@ -829,7 +883,7 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
                     <button
                       onClick={begin}
                       disabled={locked}
-                      className={`flex h-10 min-w-[120px] items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-500 disabled:opacity-60 ${focus}`}
+                      className={`${btnPrimary} min-w-[120px] ${focus}`}
                     >
                       <Icon d={ICONS.play} className="h-4 w-4" />
                       {busy === "uploading"
@@ -843,7 +897,7 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
                     <button
                       onClick={stop}
                       disabled={!active || state === "stopping"}
-                      className={`flex h-10 items-center gap-2 rounded-lg border border-red-500/40 px-4 text-sm font-semibold text-red-300 hover:bg-red-500/10 disabled:opacity-40 ${focus}`}
+                      className={`flex h-10 items-center gap-2 rounded-xl border border-rose-500/35 bg-rose-500/12 px-4 text-sm font-semibold text-rose-200 hover:bg-rose-500/20 disabled:opacity-40 ${focus}`}
                     >
                       <Icon d={ICONS.stop} className="h-4 w-4" />
                       Stop
@@ -851,7 +905,7 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
                     <button
                       onClick={clearAll}
                       disabled={locked}
-                      className={`flex h-10 items-center gap-2 rounded-lg border border-[#243252] px-4 text-sm font-semibold text-slate-200 hover:border-slate-500 disabled:opacity-40 ${focus}`}
+                      className={`flex h-10 items-center gap-2 rounded-xl border border-white/[0.12] bg-white/[0.03] px-4 text-sm font-semibold text-slate-200 hover:border-white/25 disabled:opacity-40 ${focus}`}
                     >
                       <Icon d={ICONS.x} className="h-4 w-4" />
                       Clear
@@ -859,9 +913,9 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
                   </div>
                 </div>
                 {tab === "live" && (
-                  <p className="mt-4 text-sm text-slate-400">
+                  <p className="mt-3.5 text-xs text-slate-400">
                     Use an RTSP link or a camera number, or add a camera in{" "}
-                    <Link href="/cameras" className="text-blue-400 underline">
+                    <Link href="/cameras" className="font-medium text-cyan-400 underline underline-offset-4 hover:text-cyan-300">
                       Cameras
                     </Link>
                     .
@@ -870,7 +924,7 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
                 {error && (
                   <div
                     role="alert"
-                    className="mt-4 break-words rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-300"
+                    className="mt-4 break-words rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-300"
                   >
                     {error}
                   </div>
@@ -879,7 +933,7 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
 
               {/* viewer */}
               <section className={`${card} overflow-hidden`}>
-                <div className="relative aspect-video max-h-[620px] w-full bg-[#0b1425]">
+                <div className="relative aspect-video max-h-[620px] w-full bg-[#040508]">
                   {image ? (
                     <img
                       src={image}
@@ -900,29 +954,29 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
                     </div>
                   )}
                   {state === "running" && image && (
-                    <span className="absolute left-4 top-4 flex items-center gap-2 rounded-md border border-white/10 bg-[#0b1425]/85 px-2.5 py-1 text-xs font-medium text-slate-100">
-                      <span className="h-2 w-2 rounded-full bg-red-500" />
+                    <span className="absolute left-4 top-4 flex items-center gap-2 rounded-full border border-white/10 bg-[#0b0d14]/85 px-3 py-1 text-xs font-medium text-slate-100 backdrop-blur">
+                      <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" />
                       {tab === "live" ? "Live" : "Analysing"}
                     </span>
                   )}
                 </div>
                 {stats.progress != null && active && (
                   <div
-                    className="h-1 bg-[#16213a]"
+                    className="h-1 bg-[#090b11]"
                     role="progressbar"
                     aria-valuenow={Math.round(stats.progress * 100)}
                     aria-valuemin={0}
                     aria-valuemax={100}
                   >
                     <div
-                      className="h-full bg-blue-500"
+                      className="h-full bg-gradient-to-r from-indigo-500 to-cyan-400"
                       style={{ width: `${Math.min(100, stats.progress * 100)}%` }}
                     />
                   </div>
                 )}
                 <div
                   role="status"
-                  className="flex flex-wrap items-center gap-x-6 gap-y-1.5 border-t border-[#1e2a47] px-5 py-3 text-sm text-slate-300"
+                  className="flex flex-wrap items-center gap-x-6 gap-y-1.5 border-t border-white/[0.07] px-5 py-3 text-xs text-slate-300"
                 >
                   <span className="flex items-center gap-2 font-medium">
                     <span className={`h-2 w-2 rounded-full ${dot}`} />
@@ -930,19 +984,19 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
                   </span>
                   <span className="text-slate-400">
                     Vehicles in view:{" "}
-                    <b className="text-slate-200">
+                    <b className="font-mono text-slate-100 tabular-nums">
                       {active || stats.unique ? stats.vehicles_now : "--"}
                     </b>
                   </span>
                   {stats.fps > 0 && active && (
-                    <span className="text-slate-400">
+                    <span className="font-mono text-cyan-300 tabular-nums">
                       {stats.fps.toFixed(1)} fps
                     </span>
                   )}
                   {message && (
                     <span
                       className={
-                        state === "error" ? "text-red-400" : "text-slate-300"
+                        state === "error" ? "text-rose-400" : "text-slate-300"
                       }
                     >
                       {message}
@@ -985,9 +1039,7 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
                         <ViolationCard
                           key={e.id}
                           e={e}
-                          plate={
-                            seen.find((o) => o.id === String(e.trackId))?.plate
-                          }
+                          plate={plates[String(e.trackId)]}
                         />
                       ))
                     )}
@@ -1003,39 +1055,39 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
                       {seen.length} shown
                     </span>
                   </div>
-                  <div className="max-h-[520px] min-h-40 overflow-auto rounded-lg border border-[#1e2a47]">
-                    <div className="sticky top-0 grid grid-cols-[1.8fr_1fr_1fr] gap-3 border-b border-[#1e2a47] bg-[#0f172b] px-4 py-2.5 text-sm font-medium text-slate-400">
+                  <div className="max-h-[520px] min-h-40 overflow-auto rounded-xl border border-white/[0.07] bg-[#090b11]">
+                    <div className="sticky top-0 grid grid-cols-[1.8fr_1fr_1fr] gap-3 border-b border-white/[0.07] bg-[#11141f] px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                       <span>Object</span>
                       <span>First seen</span>
                       <span>Last seen</span>
                     </div>
                     {seen.length === 0 ? (
-                      <div className="p-4 text-center text-sm text-slate-500">
+                      <div className="p-4 text-center text-xs text-slate-500">
                         No objects detected.
                       </div>
                     ) : (
                       seen.map((o) => (
                         <div
                           key={o.id}
-                          className="grid grid-cols-[1.8fr_1fr_1fr] gap-3 border-b border-[#1e2a47] px-4 py-2.5 text-sm transition-colors last:border-b-0 hover:bg-white/[0.03]"
+                          className="grid grid-cols-[1.8fr_1fr_1fr] gap-3 border-b border-white/[0.06] px-4 py-2.5 text-xs transition-colors last:border-b-0 hover:bg-white/[0.03]"
                         >
-                          <span className="min-w-0 truncate">
+                          <span className="min-w-0 truncate text-slate-100">
                             Vehicle #{o.id}
                             {o.lane && (
                               <span className="text-slate-400"> · {o.lane}</span>
                             )}
                             {o.speed != null && (
-                              <span className="text-slate-400">
+                              <span className="font-mono text-slate-400">
                                 {" "}
                                 · {o.speed.toFixed(0)} km/h
                               </span>
                             )}
                             {o.plate && (
-                              <span className="text-blue-300"> · {o.plate}</span>
+                              <span className="font-mono text-cyan-300"> · {o.plate}</span>
                             )}
                           </span>
-                          <span className="text-slate-300">{time(o.first)}</span>
-                          <span className="text-slate-300">{time(o.last)}</span>
+                          <span className="font-mono text-slate-300">{time(o.first)}</span>
+                          <span className="font-mono text-slate-300">{time(o.last)}</span>
                         </div>
                       ))
                     )}
@@ -1068,19 +1120,19 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
                       aria-checked={mode === id}
                       disabled={locked}
                       onClick={() => setMode(id)}
-                      className={`flex w-full items-start gap-3 rounded-lg border px-4 py-3 text-left transition-colors disabled:opacity-60 ${focus} ${
+                      className={`flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-left transition-colors disabled:opacity-60 ${focus} ${
                         mode === id
-                          ? "border-blue-500/40 bg-blue-500/10"
-                          : "border-[#1e2a47] bg-[#0b1425] hover:border-slate-500"
+                          ? "border-indigo-500/45 bg-indigo-500/12"
+                          : "border-white/[0.08] bg-[#090b11] hover:border-white/20"
                       }`}
                     >
                       <span
                         className={`mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 ${
-                          mode === id ? "border-blue-400" : "border-slate-500"
+                          mode === id ? "border-indigo-400" : "border-slate-500"
                         }`}
                       >
                         {mode === id && (
-                          <span className="h-2 w-2 rounded-full bg-blue-400" />
+                          <span className="h-2 w-2 rounded-full bg-indigo-400" />
                         )}
                       </span>
                       <span className="min-w-0">
@@ -1102,7 +1154,7 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
                     label="Lane calibration"
                     value={lanesFile}
                     files={calibs.lanes}
-                    folder={calibs.folder}
+                    folder={calibs.laneFolder ?? calibs.folder}
                     disabled={locked}
                     onChange={setLanesFile}
                     onUpload={(f) => uploadCalib("lanes", f)}
@@ -1113,7 +1165,7 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
                     label="Speed calibration"
                     value={speedFile}
                     files={calibs.speed}
-                    folder={calibs.folder}
+                    folder={calibs.speedFolder ?? calibs.folder}
                     disabled={locked}
                     onChange={setSpeedFile}
                     onUpload={(f) => uploadCalib("speed", f)}
@@ -1122,9 +1174,9 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
                 <button
                   onClick={loadCalibs}
                   disabled={locked}
-                  className={`flex h-9 items-center gap-2 rounded-lg border border-[#243252] px-3 text-sm text-slate-200 hover:border-slate-500 disabled:opacity-60 ${focus}`}
+                  className={`flex h-9 items-center gap-2 rounded-xl border border-white/[0.1] bg-[#090b11] px-3 text-xs font-medium text-slate-200 hover:border-white/25 disabled:opacity-60 ${focus}`}
                 >
-                  <Icon d={ICONS.refresh} className="h-4 w-4" />
+                  <Icon d={ICONS.refresh} className="h-3.5 w-3.5" />
                   Rescan files
                 </button>
               </PanelSection>
@@ -1224,7 +1276,7 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
             {recError && (
               <div
                 role="alert"
-                className="mb-5 break-words rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-300"
+                className="mb-5 break-words rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-300"
               >
                 {recError}
               </div>
@@ -1234,7 +1286,7 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
               <section
                 className={`${card} flex flex-col items-center gap-3 px-5 py-10 text-center`}
               >
-                <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-[#16213a] text-slate-300">
+                <span className="flex h-12 w-12 items-center justify-center rounded-xl border border-white/[0.08] bg-[#171c2b] text-indigo-300">
                   <Icon d={ICONS.film} className="h-6 w-6" />
                 </span>
                 <h2 className="text-lg font-semibold text-white">
@@ -1270,22 +1322,22 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
                         text: r.status,
                         cls: "border border-slate-500/30 bg-slate-500/10 text-slate-300",
                       };
-                      const active = current?.fileName === r.fileName;
+                      const isSelected = current?.fileName === r.fileName;
                       return (
                         <li key={r.fileName}>
                           <div
-                            className={`flex items-center gap-1 rounded-lg border pr-2 transition-colors ${
-                              active
-                                ? "border-blue-500/40 bg-blue-500/10"
-                                : "border-[#1e2a47] bg-[#0b1425] hover:border-slate-500"
+                            className={`flex items-center gap-1 rounded-xl border pr-2 transition-colors ${
+                              isSelected
+                                ? "border-indigo-500/45 bg-indigo-500/12"
+                                : "border-white/[0.07] bg-[#090b11] hover:border-white/20"
                             }`}
                           >
                             <button
                               onClick={() => setSelected(r.fileName)}
-                              aria-pressed={active}
-                              className={`flex min-w-0 flex-1 items-center gap-3 rounded-lg p-3 text-left ${focus}`}
+                              aria-pressed={isSelected}
+                              className={`flex min-w-0 flex-1 items-center gap-3 rounded-xl p-3 text-left ${focus}`}
                             >
-                              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#16213a] text-slate-300">
+                              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#171c2b] text-indigo-300">
                                 <Icon d={ICONS.film} />
                               </span>
                               <span className="min-w-0">
@@ -1342,13 +1394,13 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
                         </p>
                       </div>
                       {shown && (
-                        <span className="rounded-md border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-xs text-blue-200">
+                        <span className="rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 text-xs font-medium text-cyan-300">
                           {shown.note}
                         </span>
                       )}
                     </div>
 
-                    <div className="mx-5 mt-4 aspect-video max-h-[560px] overflow-hidden rounded-lg border border-[#1e2a47] bg-[#0b1425]">
+                    <div className="mx-5 mt-4 aspect-video max-h-[560px] overflow-hidden rounded-xl border border-white/[0.08] bg-[#040508]">
                       {shown ? (
                         <video
                           key={shown.src}
@@ -1420,7 +1472,7 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
                               type="button"
                               onClick={() => resetSwitches(current)}
                               disabled={currentBusy}
-                              className={`rounded text-blue-400 hover:text-blue-300 disabled:opacity-50 ${focus}`}
+                              className={`rounded text-cyan-400 hover:text-cyan-300 disabled:opacity-50 ${focus}`}
                             >
                               Reset to as recorded
                             </button>
@@ -1442,7 +1494,7 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
                       <button
                         onClick={() => openVariant(current, "play")}
                         disabled={!currentDone || !!renderBusy}
-                        className={`flex h-10 min-w-[130px] items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50 ${focus}`}
+                        className={`${btnPrimary} min-w-[130px] ${focus}`}
                       >
                         <Icon d={ICONS.play} className="h-4 w-4" />
                         {currentBusy ? "Preparing…" : "Play"}
@@ -1450,7 +1502,7 @@ const seenRef = useRef<Map<string, Seen>>(new Map());
                       <button
                         onClick={() => openVariant(current, "download")}
                         disabled={!currentDone || !!renderBusy}
-                        className={`flex h-10 items-center justify-center gap-2 rounded-lg border border-[#243252] px-4 text-sm font-semibold text-slate-100 hover:border-slate-500 disabled:opacity-50 ${focus}`}
+                        className={`flex h-10 items-center justify-center gap-2 rounded-xl border border-white/[0.12] bg-white/[0.03] px-4 text-sm font-semibold text-slate-100 hover:border-white/25 disabled:opacity-50 ${focus}`}
                       >
                         <Icon d={ICONS.download} className="h-4 w-4" />
                         Download
@@ -1493,7 +1545,7 @@ function Icon({ d, className = "h-5 w-5" }: { d: string; className?: string }) {
 
 function Pill({ children }: { children: React.ReactNode }) {
   return (
-    <span className="inline-flex items-center gap-2 rounded-md border border-[#1e2a47] bg-[#0f172b] px-3 py-1.5 text-xs text-slate-200">
+    <span className="inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-[#11141f] px-3 py-1 text-xs font-medium text-slate-200">
       {children}
     </span>
   );
@@ -1511,8 +1563,8 @@ function PanelSection({
   return (
     <section className="space-y-3">
       <div>
-        <h3 className="text-base font-semibold text-slate-200">{title}</h3>
-        {hint && <p className="mt-1 text-xs text-slate-400">{hint}</p>}
+        <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-400">{title}</h3>
+        {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
       </div>
       {children}
     </section>
@@ -1537,15 +1589,15 @@ function Toggle({
       aria-checked={checked}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`flex w-full items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-left transition-colors disabled:opacity-60 ${focus} ${
+      className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors disabled:opacity-60 ${focus} ${
         checked
-          ? "border-blue-500/40 bg-blue-500/10"
-          : "border-[#1e2a47] bg-[#0b1425] hover:border-slate-500"
+          ? "border-indigo-500/45 bg-indigo-500/12"
+          : "border-white/[0.08] bg-[#090b11] hover:border-white/20"
       }`}
     >
-      <span className="text-sm text-slate-100">{label}</span>
+      <span className="text-xs font-medium text-slate-100">{label}</span>
       <span
-        className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${checked ? "bg-blue-600" : "bg-[#243252]"}`}
+        className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${checked ? "bg-indigo-500" : "bg-white/10"}`}
       >
         <span
           className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${checked ? "left-[18px]" : "left-0.5"}`}
@@ -1576,9 +1628,9 @@ function Slider({
 }) {
   return (
     <label className="block">
-      <span className="mb-2 flex items-center justify-between text-sm text-slate-300">
+      <span className="mb-2 flex items-center justify-between text-xs text-slate-300">
         {label}
-        <b className="text-sm text-slate-100">{value}</b>
+        <b className="font-mono text-xs text-cyan-300">{value}</b>
       </span>
       <input
         type="range"
@@ -1588,7 +1640,7 @@ function Slider({
         value={raw}
         onChange={(e) => onChange(e.target.value)}
         disabled={disabled}
-        className="w-full accent-blue-500"
+        className="w-full accent-indigo-500"
       />
     </label>
   );
@@ -1643,7 +1695,7 @@ function CalibPicker({
         </p>
       )}
       <label
-        className={`mt-2.5 inline-flex cursor-pointer items-center gap-2 text-sm text-blue-400 hover:text-blue-300 ${disabled ? "pointer-events-none opacity-60" : ""}`}
+        className={`mt-2.5 inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-cyan-400 hover:text-cyan-300 ${disabled ? "pointer-events-none opacity-60" : ""}`}
       >
         <Icon d={ICONS.upload} className="h-4 w-4 shrink-0" />
         Upload a .json file instead
@@ -1673,12 +1725,12 @@ function Stat({
   unit?: string;
 }) {
   return (
-    <div className={`${card} px-5 py-4`}>
-      <span className="block text-sm text-slate-400">{label}</span>
-      <strong className="mt-1.5 block text-xl font-semibold text-white">
+    <div className={`${card} px-4 py-3.5`}>
+      <span className="block text-xs text-slate-400">{label}</span>
+      <strong className="mt-1.5 block text-xl font-semibold text-white tabular-nums">
         {value}
         {unit && value !== "--" && (
-          <span className="ml-1.5 text-sm font-normal text-slate-400">
+          <span className="ml-1.5 text-xs font-normal text-slate-400">
             {unit}
           </span>
         )}
@@ -1690,21 +1742,21 @@ function Stat({
 function ViolationCard({ e, plate }: { e: LiveEvent; plate?: string }) {
   const speeding = e.kind === "speed";
   return (
-    <div className="flex items-center gap-4 rounded-lg border border-[#1e2a47] bg-[#0b1425] p-3.5 transition-colors hover:border-blue-500/40">
+    <div className="flex items-center gap-4 rounded-xl border border-white/[0.07] bg-[#090b11] p-3.5 transition-colors hover:border-indigo-500/40">
       {e.thumbBase64 ? (
         <img
           src={`data:image/jpeg;base64,${e.thumbBase64}`}
           alt={`Vehicle ${e.trackId}`}
-          className="h-16 w-24 shrink-0 rounded-md object-cover"
+          className="h-16 w-24 shrink-0 rounded-lg object-cover"
         />
       ) : (
-        <div className="h-16 w-24 shrink-0 rounded-md bg-[#16213a]" />
+        <div className="h-16 w-24 shrink-0 rounded-lg bg-[#171c2b]" />
       )}
       <div className="min-w-0 flex-1">
         <span
-          className={`inline-flex rounded-md border px-2 py-0.5 text-xs font-medium ${
+          className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
             speeding
-              ? "border-red-500/30 bg-red-500/10 text-red-300"
+              ? "border-rose-500/30 bg-rose-500/10 text-rose-300"
               : "border-amber-500/30 bg-amber-500/10 text-amber-300"
           }`}
         >
@@ -1713,15 +1765,15 @@ function ViolationCard({ e, plate }: { e: LiveEvent; plate?: string }) {
         <div className="mt-1.5 truncate text-sm font-semibold text-slate-100">
           {e.detail}
         </div>
-        <div className="mt-0.5 truncate text-xs text-slate-400">
+        <div className="mt-0.5 truncate font-mono text-[11px] text-slate-400">
           {e.id} · track #{e.trackId} · t={e.ts.toFixed(1)}s
         </div>
       </div>
       <span
-        className={`shrink-0 rounded-md border px-3 py-1.5 text-xs font-medium ${
+        className={`shrink-0 rounded-lg border px-3 py-1.5 font-mono text-xs font-medium ${
           plate
-            ? "border-blue-500/40 text-blue-300"
-            : "border-[#243252] text-slate-500"
+            ? "border-cyan-400/35 bg-cyan-400/10 text-cyan-300"
+            : "border-white/[0.08] text-slate-500"
         }`}
       >
         {plate || "No plate"}
