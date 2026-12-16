@@ -251,10 +251,22 @@ export const getOverview = () => request<Overview>('/api/superadmin/overview');
 
 export const getCompanies = () => request<CompanyItem[]>('/api/superadmin/companies');
 
+export interface RemoveCompanyResponse {
+  removed: boolean;
+  tenantId: string;
+  removedAtUtc: string;
+  message: string;
+}
+
 export const updateCompanyAccess = (tenantId: string, body: AccessUpdateBody) =>
   request<SetupState>(`/api/superadmin/companies/${encodeURIComponent(tenantId)}/access`, {
     method: 'PUT',
     body: JSON.stringify(body),
+  });
+
+export const removeCompany = (tenantId: string) =>
+  request<RemoveCompanyResponse>(`/api/superadmin/companies/${encodeURIComponent(tenantId)}`, {
+    method: 'DELETE',
   });
 
 export const getDetections = (days: 1 | 7 | 30, companyId?: string) =>

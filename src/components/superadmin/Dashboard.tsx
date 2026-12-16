@@ -1,6 +1,19 @@
-'use client';
+"use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState } from "react";
+import {
+  Activity,
+  AlertTriangle,
+  Bell,
+  Building2,
+  Camera,
+  CheckCircle2,
+  Download,
+  IndianRupee,
+  Mail,
+  Printer,
+  RefreshCw,
+} from "lucide-react";
 import {
   getCatalog,
   getDetections,
@@ -10,7 +23,7 @@ import {
   type DetectionsResponse,
   type HealthResponse,
   type HealthStatus,
-} from '@/lib/superadmin/api';
+} from "@/lib/superadmin/api";
 import {
   MODELS,
   buildCsv,
@@ -24,7 +37,19 @@ import {
   rowHealth,
   scopeStats,
   stageLabel,
-} from '@/lib/superadmin/derive';
+} from "@/lib/superadmin/derive";
+import {
+  Badge,
+  StatCard,
+  btnGhost,
+  btnPrimary,
+  selectCls,
+  surface,
+  tableShell,
+  thCls,
+  type BadgeTone,
+} from "@/components/ui/kit";
+import { HourlyTelemetryChart } from "@/components/charts/TelemetryCharts";
 
 interface Props {
   companies: CompanyItem[] | null;
@@ -40,44 +65,25 @@ interface Props {
 type Days = 1 | 7 | 30;
 
 const PERIODS: { label: string; days: Days }[] = [
-  { label: 'Last 24 hours', days: 1 },
-  { label: 'Last 7 days', days: 7 },
-  { label: 'Last 30 days', days: 30 },
+  { label: "Last 24 hours", days: 1 },
+  { label: "Last 7 days", days: 7 },
+  { label: "Last 30 days", days: 30 },
 ];
 
-const HEALTH_TAG: Record<HealthStatus, { cls: string; text: string }> = {
-  ok: { cls: 'ok', text: 'OK' },
-  warn: { cls: 'wn', text: 'Degraded' },
-  bad: { cls: 'bd', text: 'Down' },
-  unknown: { cls: '', text: 'No data' },
+const HEALTH_TAG: Record<HealthStatus, { tone: BadgeTone; text: string }> = {
+  ok: { tone: "emerald", text: "OK" },
+  warn: { tone: "amber", text: "Degraded" },
+  bad: { tone: "rose", text: "Down" },
+  unknown: { tone: "slate", text: "No data" },
 };
 
-function Tile({ icon, cls = '', title, value, sub }: { icon: string; cls?: string; title: string; value: ReactNode; sub: string }) {
-  return (
-    <div className="tl">
-      <i className={`ic ${cls}`} aria-hidden="true">{icon}</i>
-      {title}
-      <b>{value}</b>
-      <small>{sub}</small>
-    </div>
-  );
-}
+const TONE_MAP: Record<"" | "ok" | "wn" | "bd", BadgeTone> = {
+  "": "slate",
+  ok: "emerald",
+  wn: "amber",
+  bd: "rose",
+};
 
-function Card({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
-  return (
-    <div className="cd">
-      <div className="ch">
-        <div>
-          <h3>{title}</h3>
-          {sub && <div className="mu">{sub}</div>}
-        </div>
-      </div>
-      {children}
-    </div>
-  );
-}
-
-/** Paid, switched-on, unexpired models priced at today's catalog price. Null if unknown. */
 function monthlyRevenue(companies: CompanyItem[], catalog: CatalogItem[] | null) {
   if (!catalog) return null;
   let total = 0;
@@ -94,32 +100,42 @@ function monthlyRevenue(companies: CompanyItem[], catalog: CatalogItem[] | null)
   return total;
 }
 
-export default function Dashboard({ companies, scope, setScope, q, email, onProfile, onError, onRefresh }: Props) {
+export default function Dashboard({
+  companies,
+  scope,
+  setScope,
+  q,
+  email,
+  onProfile,
+  onError,
+  onRefresh,
+}: Props) {
   const [days, setDays] = useState<Days>(1);
-  const [det, setDet] = useState<DetectionsResponse | null>(null);
+  const [detState, setDetState] = useState<{ key: string; data: DetectionsResponse } | null>(null);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [catalog, setCatalog] = useState<CatalogItem[] | null>(null);
   const [checking, setChecking] = useState(false);
 
   const list = companies ?? [];
-  const one = scope === 'all' ? null : (list.find((c) => c.tenantId === scope) ?? null);
+  const one = scope === "all" ? null : list.find((c) => c.tenantId === scope) ?? null;
   const scoped = one ? [one] : list;
   const stats = scopeStats(scoped);
   const revenue = monthlyRevenue(scoped, catalog);
   const companyId = one?.tenantId;
   const period = PERIODS.find((p) => p.days === days)!;
-  const scopeName = one ? companyName(one) : 'All companies';
+  const scopeName = one ? companyName(one) : "All companies";
+  const scopeKey = `${days}:${companyId ?? "all"}`;
+  const det = detState?.key === scopeKey ? detState.data : null;
 
   useEffect(() => {
     let stale = false;
-    setDet(null);
     getDetections(days, companyId)
-      .then((d) => !stale && setDet(d))
+      .then((data) => !stale && setDetState({ key: scopeKey, data }))
       .catch((e) => !stale && onError(e));
     return () => {
       stale = true;
     };
-  }, [days, companyId, onError]);
+  }, [days, companyId, scopeKey, onError]);
 
   useEffect(() => {
     getCatalog().then(setCatalog).catch(onError);
@@ -137,34 +153,32 @@ export default function Dashboard({ companies, scope, setScope, q, email, onProf
   }, [onError]);
 
   useEffect(() => {
-    void runHealth();
+    void Promise.resolve().then(runHealth);
   }, [runHealth]);
 
   const buckets = det?.buckets ?? [];
-  const max = Math.max(1, ...buckets.map((b) => b.recognized + b.unknown));
   const labelEvery = buckets.length > 24 ? 5 : buckets.length > 8 ? 3 : 1;
   const bucketLabel = (iso: string) => {
     const d = new Date(iso);
-    return det?.granularity === 'day'
-      ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+    return det?.granularity === "day"
+      ? d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })
       : `${d.getHours()}:00`;
   };
 
   function downloadCsv() {
     downloadText(
-      `optixon-report-${scopeName.toLowerCase().replace(/\W+/g, '-')}-${new Date().toISOString().slice(0, 10)}.csv`,
+      `optixon-report-${scopeName.toLowerCase().replace(/\W+/g, "-")}-${new Date().toISOString().slice(0, 10)}.csv`,
       buildCsv({
         scopeName,
         periodLabel: period.label,
-        granularity: det?.granularity ?? 'hour',
+        granularity: det?.granularity ?? "hour",
         companies: scoped,
         buckets,
         health: health?.services ?? [],
-      }),
+      })
     );
   }
 
-  /** Opens the mail app with a text summary. Nothing is sent by the server. */
   function emailReport() {
     const body = [
       `Scope: ${scopeName}`,
@@ -173,184 +187,320 @@ export default function Dashboard({ companies, scope, setScope, q, email, onProf
       `Cameras online: ${stats.camerasOnline} / ${stats.camerasTotal}`,
       `Detections (24h): ${stats.detections24h}`,
       `Open issues: ${stats.issues.length}`,
-    ].join('\n');
-    window.location.href = `mailto:${email}?subject=${encodeURIComponent('OPTIXON report')}&body=${encodeURIComponent(body)}`;
+    ].join("\n");
+    window.location.href = `mailto:${email}?subject=${encodeURIComponent("OPTIXON report")}&body=${encodeURIComponent(body)}`;
   }
 
-  if (!companies) return <div className="skel">Loading live data…</div>;
+  if (!companies) {
+    return (
+      <div className="py-16 text-center text-sm text-slate-400">Loading live platform telemetry…</div>
+    );
+  }
 
   const rows = list.filter((c) => matchesQuery(c, q));
 
   return (
-    <>
-      <h1>Super Admin Overview</h1>
-      <p className="sub">Control which AI models each company can use.</p>
-
-      <div className="ntc noprint">
-        🔔 Notifications currently appear in the bell. Check your contact details in{' '}
-        <button type="button" className="lnk" onClick={onProfile}>Profile</button>.
+    <div className="space-y-5">
+      <div className="border-b border-white/[0.07] pb-4">
+        <h1 className="text-xl font-semibold tracking-tight text-white sm:text-2xl">
+          Super Admin Overview
+        </h1>
+        <p className="mt-1 text-sm text-slate-400">
+          Monitor tenant deployments, service latency, and model entitlements.
+        </p>
       </div>
 
-      <div className="cd noprint">
-        <div className="cb tbx">
-          <label>
-            Company
-            <select value={one?.tenantId ?? 'all'} onChange={(e) => setScope(e.target.value)}>
+      <div className="sa-noprint flex items-center gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+        <Bell className="h-4 w-4 shrink-0 text-amber-400" />
+        <span>
+          Notifications appear in the top-right bell. Verify your contact details in{" "}
+          <button type="button" className="font-semibold underline underline-offset-4" onClick={onProfile}>
+            Settings
+          </button>
+          .
+        </span>
+      </div>
+
+      {/* Filters & exports */}
+      <div className={`sa-noprint ${surface} p-4`}>
+        <div className="flex flex-wrap items-end gap-4">
+          <label className="min-w-[220px] flex-1">
+            <span className="mb-1.5 block text-xs font-medium text-slate-400">Company scope</span>
+            <select
+              className={selectCls}
+              value={one?.tenantId ?? "all"}
+              onChange={(e) => setScope(e.target.value)}
+            >
               <option value="all">All companies (combined)</option>
               {list.map((c) => (
-                <option key={c.tenantId} value={c.tenantId}>{companyName(c)}</option>
+                <option key={c.tenantId} value={c.tenantId}>
+                  {companyName(c)}
+                </option>
               ))}
             </select>
           </label>
-          <label>
-            Period
-            <select value={days} onChange={(e) => setDays(Number(e.target.value) as Days)}>
+
+          <label className="min-w-[180px]">
+            <span className="mb-1.5 block text-xs font-medium text-slate-400">Period</span>
+            <select
+              className={selectCls}
+              value={days}
+              onChange={(e) => setDays(Number(e.target.value) as Days)}
+            >
               {PERIODS.map((p) => (
-                <option key={p.days} value={p.days}>{p.label}</option>
+                <option key={p.days} value={p.days}>
+                  {p.label}
+                </option>
               ))}
             </select>
           </label>
-          <div className="acts">
+
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              className="g"
+              className={btnGhost}
               disabled={checking}
               onClick={() => {
                 void runHealth();
                 void onRefresh();
               }}
             >
-              {checking ? 'Checking…' : '⟳ Health check'}
+              <RefreshCw className={`h-3.5 w-3.5 ${checking ? "animate-spin" : ""}`} />
+              {checking ? "Checking…" : "Health check"}
             </button>
-            <button type="button" className="g" onClick={downloadCsv}>Download CSV</button>
-            <button type="button" className="g" onClick={() => window.print()}>Print / Save as PDF</button>
-            <button type="button" onClick={emailReport}>Email report</button>
+            <button type="button" className={btnGhost} onClick={downloadCsv}>
+              <Download className="h-3.5 w-3.5" />
+              CSV
+            </button>
+            <button type="button" className={btnGhost} onClick={() => window.print()}>
+              <Printer className="h-3.5 w-3.5" />
+              Print / PDF
+            </button>
+            <button type="button" className={btnPrimary} onClick={emailReport}>
+              <Mail className="h-3.5 w-3.5" />
+              Email report
+            </button>
           </div>
         </div>
       </div>
 
-      <p className="mu">
-        Showing {one ? scopeName : 'all companies'} · {period.label} · generated {new Date().toLocaleString()}
+      <p className="font-mono text-[11px] text-slate-500">
+        Scope: {one ? scopeName : "all companies"} · {period.label} · generated{" "}
+        {new Date().toLocaleString()}
       </p>
 
-      <div className="tiles">
-        <Tile icon="▣" title="Companies" value={`${stats.live} / ${stats.companies}`} sub="Live, of all registered" />
-        <Tile icon="✓" cls="g" title="Active subscriptions" value={stats.subscriptions} sub="Models switched on" />
-        <Tile icon="◔" cls="b" title="Cameras online" value={`${stats.camerasOnline} / ${stats.camerasTotal}`} sub={one ? 'This company' : 'All companies'} />
-        <Tile icon="◎" title="Detections (24h)" value={stats.detections24h.toLocaleString('en-IN')} sub="Recognised and unknown faces" />
-        <Tile icon="!" cls="a" title="Open issues" value={stats.issues.length} sub="Need attention" />
-        <Tile
-          icon="₹"
-          cls="b"
+      {/* KPI Grid */}
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
+        <StatCard
+          title="Companies"
+          value={`${stats.live} / ${stats.companies}`}
+          hint="Live of registered"
+          icon={Building2}
+          accent="indigo"
+        />
+        <StatCard
+          title="Subscriptions"
+          value={String(stats.subscriptions)}
+          hint="Models active"
+          icon={CheckCircle2}
+          accent="emerald"
+        />
+        <StatCard
+          title="Cameras online"
+          value={`${stats.camerasOnline} / ${stats.camerasTotal}`}
+          hint={one ? "This company" : "All companies"}
+          icon={Camera}
+          accent="cyan"
+        />
+        <StatCard
+          title="Detections (24h)"
+          value={stats.detections24h.toLocaleString("en-IN")}
+          hint="Recognised & unknown"
+          icon={Activity}
+          accent="indigo"
+        />
+        <StatCard
+          title="Open issues"
+          value={String(stats.issues.length)}
+          hint="Needs attention"
+          icon={AlertTriangle}
+          accent={stats.issues.length > 0 ? "amber" : "emerald"}
+        />
+        <StatCard
           title="Monthly revenue"
-          value={revenue === null ? '—' : `₹${revenue.toLocaleString('en-IN')}`}
-          sub={revenue === null ? 'No data' : 'Active models at list price'}
+          value={revenue === null ? "—" : `₹${revenue.toLocaleString("en-IN")}`}
+          hint={revenue === null ? "No catalog data" : "Active at list price"}
+          icon={IndianRupee}
+          accent="cyan"
         />
       </div>
 
-      <div className="dg">
-        <Card title={`Detections per ${det?.granularity ?? 'hour'}`} sub={`${period.label} · recognised vs unknown`}>
-          <div className="cb">
-            {!det ? (
-              <div className="skel">Loading…</div>
-            ) : buckets.length === 0 ? (
-              <div className="skel">No data</div>
-            ) : (
-              <>
-                <div className="bars">
-                  {buckets.map((b, i) => (
-                    <div key={b.start} title={`${bucketLabel(b.start)}: ${b.recognized} recognised, ${b.unknown} unknown`}>
-                      <i style={{ height: `${(b.recognized / max) * 100}%`, background: 'var(--ac)' }} />
-                      <i style={{ height: `${(b.unknown / max) * 100}%`, background: 'var(--wn)' }} />
-                      {i % labelEvery === 0 ? bucketLabel(b.start) : '\u00A0'}
-                    </div>
-                  ))}
-                </div>
-                <span className="mu">
-                  <span style={{ color: 'var(--ac)' }}>●</span> Recognised &nbsp;
-                  <span style={{ color: 'var(--wn)' }}>●</span> Unknown
-                </span>
-              </>
-            )}
+      {/* Chart + Service Health */}
+      <div className="grid gap-5 xl:grid-cols-3">
+        <div className={`${surface} p-5 xl:col-span-2`}>
+          <div className="mb-4">
+            <h2 className="text-base font-semibold text-white">
+              Detections per {det?.granularity ?? "hour"}
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-400">
+              {period.label} · recognised vs unknown
+            </p>
           </div>
-        </Card>
-
-        <Card title="Service health" sub={health ? `Last check ${new Date(health.checkedAtUtc).toLocaleTimeString()}` : 'Checking…'}>
-          {health?.services.map((s) => (
-            <div className="rq" key={s.id}>
-              <div className="fl">
-                {s.name}
-                <div className="mu">{s.detail}</div>
-              </div>
-              <span className={`t ${HEALTH_TAG[s.status].cls}`}>{HEALTH_TAG[s.status].text}</span>
-              <span className="mu">{s.latencyMs !== null ? `${s.latencyMs} ms` : '—'}</span>
+          {!det ? (
+            <div className="flex h-48 items-center justify-center text-xs text-slate-500">
+              Loading detection buckets…
             </div>
-          ))}
-        </Card>
+          ) : (
+            <HourlyTelemetryChart
+              hours={buckets.map((b) => b.start)}
+              labelEvery={labelEvery}
+              formatHour={bucketLabel}
+              series={[
+                {
+                  label: "Recognised",
+                  color: "#6366f1",
+                  dotClass: "bg-indigo-500",
+                  values: buckets.map((b) => b.recognized),
+                },
+                {
+                  label: "Unknown",
+                  color: "#f59e0b",
+                  dotClass: "bg-amber-400",
+                  values: buckets.map((b) => b.unknown),
+                },
+              ]}
+            />
+          )}
+        </div>
+
+        <div className={`${surface} p-5`}>
+          <h2 className="text-base font-semibold text-white">Service health</h2>
+          <p className="mt-0.5 text-xs text-slate-400">
+            {health ? `Last check ${new Date(health.checkedAtUtc).toLocaleTimeString()}` : "Checking…"}
+          </p>
+          <div className="mt-4 divide-y divide-white/[0.06]">
+            {health?.services.map((s) => (
+              <div key={s.id} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-slate-100">{s.name}</p>
+                  <p className="truncate text-xs text-slate-500">{s.detail}</p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2.5">
+                  <Badge tone={HEALTH_TAG[s.status].tone}>{HEALTH_TAG[s.status].text}</Badge>
+                  <span className="w-14 text-right font-mono text-xs text-slate-400 tabular-nums">
+                    {s.latencyMs !== null ? `${s.latencyMs} ms` : "—"}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
 
+      {/* Selected Company Models */}
       {one && (
-        <Card title="Models" sub="Status and expiry for this company">
-          <table>
+        <div className={tableShell}>
+          <div className="border-b border-white/[0.07] px-5 py-4">
+            <h2 className="text-base font-semibold text-white">Models · {companyName(one)}</h2>
+            <p className="mt-0.5 text-xs text-slate-400">Status and expiry for this company</p>
+          </div>
+          <table className="w-full text-left">
             <thead>
-              <tr><th>Model</th><th>Status</th><th>Expires</th></tr>
+              <tr>
+                <th className={thCls}>Model</th>
+                <th className={thCls}>Status</th>
+                <th className={thCls}>Expires</th>
+              </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-white/[0.06]">
               {MODELS.map((m) => {
                 const v = modelView(one, m.id);
                 if (!v.purchased) return null;
                 return (
                   <tr key={m.id}>
-                    <td><b>{m.name}</b></td>
-                    <td>
-                      <span className={`t ${v.expired ? 'bd' : v.enabled ? 'ok' : 'wn'}`}>
-                        {v.expired ? 'Expired' : v.enabled ? 'Running' : 'Switched off'}
-                      </span>
+                    <td className="px-4 py-3 text-sm font-semibold text-white">{m.name}</td>
+                    <td className="px-4 py-3">
+                      <Badge tone={v.expired ? "rose" : v.enabled ? "emerald" : "amber"}>
+                        {v.expired ? "Expired" : v.enabled ? "Running" : "Switched off"}
+                      </Badge>
                     </td>
-                    <td>{v.expiry ? fmtDate(v.expiry) : 'Not set'}</td>
+                    <td className="px-4 py-3 font-mono text-xs text-slate-300">
+                      {v.expiry ? fmtDate(v.expiry) : "Not set"}
+                    </td>
                   </tr>
                 );
               })}
               {one.purchase.models.length === 0 && (
-                <tr><td colSpan={3} className="mu">No model has been bought yet.</td></tr>
+                <tr>
+                  <td colSpan={3} className="px-4 py-6 text-center text-xs text-slate-500">
+                    No model has been bought yet.
+                  </td>
+                </tr>
               )}
             </tbody>
           </table>
-        </Card>
+        </div>
       )}
 
-      <Card title="Company monitoring" sub="Click a row to open that company’s own view.">
-        <table>
+      {/* Company Monitoring Table */}
+      <div className={tableShell}>
+        <div className="border-b border-white/[0.07] px-5 py-4">
+          <h2 className="text-base font-semibold text-white">Company monitoring</h2>
+          <p className="mt-0.5 text-xs text-slate-400">Click a row to scope telemetry to that company.</p>
+        </div>
+        <table className="w-full min-w-[680px] text-left">
           <thead>
-            <tr><th>Company</th><th>Stage</th><th>Cameras</th><th>People</th><th>Detections</th><th>Health</th></tr>
+            <tr>
+              <th className={thCls}>Company</th>
+              <th className={thCls}>Stage</th>
+              <th className={thCls}>Cameras</th>
+              <th className={thCls}>People</th>
+              <th className={thCls}>Detections</th>
+              <th className={thCls}>Health</th>
+            </tr>
           </thead>
-          <tbody>
+          <tbody className="divide-y divide-white/[0.06]">
             {rows.map((c) => {
               const h = rowHealth(companyIssues(c));
+              const selected = one?.tenantId === c.tenantId;
               return (
-                <tr key={c.tenantId} className={`clk ${one?.tenantId === c.tenantId ? 'sel' : ''}`} onClick={() => setScope(c.tenantId)}>
-                  <td>
-                    <b>{companyName(c)}</b>
-                    <div className="mu">{companyStatus(c).label}</div>
+                <tr
+                  key={c.tenantId}
+                  onClick={() => setScope(c.tenantId)}
+                  className={`cursor-pointer transition ${
+                    selected ? "bg-indigo-500/10" : "hover:bg-white/[0.025]"
+                  }`}
+                >
+                  <td className="px-4 py-3">
+                    <p className="text-sm font-semibold text-white">{companyName(c)}</p>
+                    <p className="text-xs text-slate-400">{companyStatus(c).label}</p>
                   </td>
-                  <td>{stageLabel(c)}</td>
-                  <td>{c.camerasOnline}/{c.camerasTotal}</td>
-                  <td>{c.registeredPeople}</td>
-                  <td>{(c.recognized24h + c.unknown24h).toLocaleString('en-IN')}</td>
-                  <td><span className={`t ${h.tone}`}>{h.label}</span></td>
+                  <td className="px-4 py-3 text-xs text-slate-300">{stageLabel(c)}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-slate-200 tabular-nums">
+                    {c.camerasOnline}/{c.camerasTotal}
+                  </td>
+                  <td className="px-4 py-3 font-mono text-xs text-slate-200 tabular-nums">
+                    {c.registeredPeople}
+                  </td>
+                  <td className="px-4 py-3 font-mono text-xs text-cyan-300 tabular-nums">
+                    {(c.recognized24h + c.unknown24h).toLocaleString("en-IN")}
+                  </td>
+                  <td className="px-4 py-3">
+                    <Badge tone={TONE_MAP[h.tone]}>{h.label}</Badge>
+                  </td>
                 </tr>
               );
             })}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={6} className="mu">
-                  {list.length === 0 ? 'No companies have registered yet.' : 'No company matches your search.'}
+                <td colSpan={6} className="px-4 py-8 text-center text-xs text-slate-500">
+                  {list.length === 0 ? "No companies have registered yet." : "No company matches your search."}
                 </td>
               </tr>
             )}
           </tbody>
         </table>
-      </Card>
-    </>
+      </div>
+    </div>
   );
 }
